@@ -3,7 +3,7 @@
  * Plugin Name: Beky Cache Pilot
  * Plugin URI: https://beky.io/plugins-and-pricing/beky-cache-plugin
  * Description: Safe WordPress caching for builders and stores — compatibility-first page cache, optimization, and performance diagnostics for Elementor, Divi, Bricks, Beaver Builder, and WooCommerce.
- * Version: 1.0.0
+ * Version: 1.0.1
  * Requires at least: 6.3
  * Requires PHP: 7.4
  *
@@ -20,7 +20,7 @@ if ( defined( 'BEKY_CACHEPILOT_VERSION' ) ) {
 	return;
 }
 
-define( 'BEKY_CACHEPILOT_VERSION',  '1.0.0' );
+define( 'BEKY_CACHEPILOT_VERSION',  '1.0.1' );
 define( 'BEKY_CACHEPILOT_FILE',     __FILE__ );
 define( 'BEKY_CACHEPILOT_DIR',      plugin_dir_path( __FILE__ ) );
 define( 'BEKY_CACHEPILOT_URL',      plugin_dir_url( __FILE__ ) );

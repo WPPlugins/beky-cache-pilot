@@ -4,7 +4,7 @@ Tags: performance, optimization, cache, preload, compatibility
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPLv2+
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -146,10 +146,16 @@ Elementor, Divi, Bricks, Beaver Builder, WP Bakery (Visual Composer), and SiteOr
 
 == Changelog ==
 
+= 1.0.1 =
+* Declared compatibility with WordPress 7.1.
+
 = 1.0.0 =
 * Initial release: full page cache, asset optimization, conditional asset unloading, LCP/FCP optimization, performance audit, and builder compatibility layer.
 
 == Upgrade Notice ==
+
+= 1.0.1 =
+Compatibility update for WordPress 7.1. No functional changes from 1.0.0.
 
 = 1.0.0 =
 Initial release of Beky Cache Pilot. Enable Safe Mode and review compatibility detection before turning on full page cache on production sites.

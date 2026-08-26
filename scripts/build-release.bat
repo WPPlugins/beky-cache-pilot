@@ -11,7 +11,7 @@ if errorlevel 1 (
 )
 
 set "PLUGIN_SLUG=beky-cache-pilot"
-set "VERSION=1.0.0"
+set "VERSION=1.0.1"
 set "DIST_DIR=dist"
 set "STAGE_DIR=%DIST_DIR%\%PLUGIN_SLUG%"
 set "ZIP_FILE=%DIST_DIR%\%PLUGIN_SLUG%-%VERSION%.zip"

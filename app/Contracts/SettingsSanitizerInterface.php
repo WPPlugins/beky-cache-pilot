@@ -1,0 +1,20 @@
+<?php
+
+namespace Beky\CachePilot\Contracts;
+
+/**
+ * Normalizes Beky CachePilot settings arrays for storage and API responses.
+ */
+interface SettingsSanitizerInterface
+{
+    /**
+     * @param array<string, mixed> $settings Raw settings (partial or full).
+     * @return array<string, mixed>
+     */
+    public function sanitize( array $settings ): array;
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function getStored(): array;
+}

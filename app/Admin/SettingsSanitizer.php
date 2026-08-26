@@ -1,0 +1,172 @@
+<?php
+
+namespace Beky\CachePilot\Admin;
+
+use Beky\CachePilot\Contracts\SettingsSanitizerInterface;
+
+/**
+ * Single source of truth for settings shape and sanitization.
+ */
+final class SettingsSanitizer implements SettingsSanitizerInterface
+{
+    private const OPTION_KEY = 'beky_cachepilot_settings';
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function defaults(): array
+    {
+        return [
+            'safe_mode' => true,
+            'disable_lazy_load' => false,
+            'full_page_cache_enabled' => false,
+            'full_page_cache_lifetime' => HOUR_IN_SECONDS,
+            'full_page_cache_warming_enabled' => true,
+            'full_page_cache_warm_on_publish' => true,
+            'full_page_cache_serve_logged_in' => false,
+            'full_page_cache_excluded_query_vars' => 'replytocom,preview,rest_route,_wpnonce,s,orderby,add-to-cart,vc_action,vc_editable,vc_inline,vc_post_id,fl_builder,fl_builder_id,fl_builder_preview',
+            'assets_enabled' => false,
+            'assets_css_minify' => true,
+            'assets_js_defer' => true,
+            'assets_js_delayed' => false,
+            'assets_delay_third_party_scripts' => false,
+            'assets_delay_third_party_patterns' => "google-analytics\ngoogletagmanager\ngoogle-analytics.com\ngoogletagmanager.com\nfacebook.net\nconnect.facebook.net\nhotjar\nstatic.hotjar.com\nhubspot\njs.hs-scripts.com\nclarity.ms",
+            'assets_lazy_images' => true,
+            'assets_responsive_images' => false,
+            'assets_preload_critical' => true,
+            'assets_lcp_optimization' => true,
+            'assets_fcp_optimization' => true,
+            'assets_resource_hints' => true,
+            'assets_ttfb_link_preload' => true,
+            'preload_enabled' => false,
+            'asset_unload_enabled' => false,
+            'asset_unload_disabled_presets' => [
+                'preset_elementor_swiper',
+                'preset_elementor_gallery',
+            ],
+            'asset_unload_rules' => [],
+        ];
+    }
+
+    /**
+     * @inheritdoc
+     */
+    public function sanitize( array $settings ): array
+    {
+        $defaults = $this->defaults();
+
+        return [
+            'safe_mode' => isset( $settings['safe_mode'] ) ? (bool) $settings['safe_mode'] : $defaults['safe_mode'],
+            'disable_lazy_load' => isset( $settings['disable_lazy_load'] ) ? (bool) $settings['disable_lazy_load'] : $defaults['disable_lazy_load'],
+            'full_page_cache_enabled' => isset( $settings['full_page_cache_enabled'] ) ? (bool) $settings['full_page_cache_enabled'] : $defaults['full_page_cache_enabled'],
+            'full_page_cache_lifetime' => isset( $settings['full_page_cache_lifetime'] ) ? max( 60, absint( $settings['full_page_cache_lifetime'] ) ) : $defaults['full_page_cache_lifetime'],
+            'full_page_cache_warming_enabled' => isset( $settings['full_page_cache_warming_enabled'] )
+                ? (bool) $settings['full_page_cache_warming_enabled']
+                : $defaults['full_page_cache_warming_enabled'],
+            'full_page_cache_warm_on_publish' => isset( $settings['full_page_cache_warm_on_publish'] )
+                ? (bool) $settings['full_page_cache_warm_on_publish']
+                : $defaults['full_page_cache_warm_on_publish'],
+            'full_page_cache_serve_logged_in' => isset( $settings['full_page_cache_serve_logged_in'] )
+                ? (bool) $settings['full_page_cache_serve_logged_in']
+                : $defaults['full_page_cache_serve_logged_in'],
+            'full_page_cache_excluded_query_vars' => isset( $settings['full_page_cache_excluded_query_vars'] )
+                ? sanitize_text_field( (string) $settings['full_page_cache_excluded_query_vars'] )
+                : (string) $defaults['full_page_cache_excluded_query_vars'],
+            'assets_enabled' => isset( $settings['assets_enabled'] ) ? (bool) $settings['assets_enabled'] : $defaults['assets_enabled'],
+            'assets_css_minify' => isset( $settings['assets_css_minify'] ) ? (bool) $settings['assets_css_minify'] : $defaults['assets_css_minify'],
+            'assets_js_defer' => isset( $settings['assets_js_defer'] ) ? (bool) $settings['assets_js_defer'] : $defaults['assets_js_defer'],
+            'assets_js_delayed' => isset( $settings['assets_js_delayed'] ) ? (bool) $settings['assets_js_delayed'] : $defaults['assets_js_delayed'],
+            'assets_delay_third_party_scripts' => isset( $settings['assets_delay_third_party_scripts'] ) ? (bool) $settings['assets_delay_third_party_scripts'] : $defaults['assets_delay_third_party_scripts'],
+            'assets_delay_third_party_patterns' => isset( $settings['assets_delay_third_party_patterns'] )
+                ? sanitize_textarea_field( (string) $settings['assets_delay_third_party_patterns'] )
+                : (string) $defaults['assets_delay_third_party_patterns'],
+            'assets_lazy_images' => isset( $settings['assets_lazy_images'] ) ? (bool) $settings['assets_lazy_images'] : $defaults['assets_lazy_images'],
+            'assets_responsive_images' => isset( $settings['assets_responsive_images'] ) ? (bool) $settings['assets_responsive_images'] : $defaults['assets_responsive_images'],
+            'assets_preload_critical' => isset( $settings['assets_preload_critical'] ) ? (bool) $settings['assets_preload_critical'] : $defaults['assets_preload_critical'],
+            'assets_lcp_optimization' => isset( $settings['assets_lcp_optimization'] ) ? (bool) $settings['assets_lcp_optimization'] : $defaults['assets_lcp_optimization'],
+            'assets_fcp_optimization' => isset( $settings['assets_fcp_optimization'] ) ? (bool) $settings['assets_fcp_optimization'] : $defaults['assets_fcp_optimization'],
+            'assets_resource_hints' => isset( $settings['assets_resource_hints'] ) ? (bool) $settings['assets_resource_hints'] : $defaults['assets_resource_hints'],
+            'assets_ttfb_link_preload' => isset( $settings['assets_ttfb_link_preload'] ) ? (bool) $settings['assets_ttfb_link_preload'] : $defaults['assets_ttfb_link_preload'],
+            'preload_enabled' => isset( $settings['preload_enabled'] ) ? (bool) $settings['preload_enabled'] : $defaults['preload_enabled'],
+            'asset_unload_enabled' => isset( $settings['asset_unload_enabled'] ) ? (bool) $settings['asset_unload_enabled'] : $defaults['asset_unload_enabled'],
+            'asset_unload_disabled_presets' => $this->sanitizeStringList( $settings['asset_unload_disabled_presets'] ?? [], $defaults['asset_unload_disabled_presets'] ),
+            'asset_unload_rules' => $this->sanitizeAssetUnloadRules( $settings['asset_unload_rules'] ?? [] ),
+        ];
+    }
+
+    /**
+     * @param mixed $raw
+     * @param mixed $default
+     * @return string[]
+     */
+    private function sanitizeStringList( $raw, $default ): array
+    {
+        if ( ! is_array( $raw ) ) {
+            $raw = is_array( $default ) ? $default : [];
+        }
+
+        return array_values( array_unique( array_filter( array_map( 'sanitize_key', $raw ) ) ) );
+    }
+
+    /**
+     * @param mixed $raw
+     * @return list<array<string, mixed>>
+     */
+    private function sanitizeAssetUnloadRules( $raw ): array
+    {
+        if ( ! is_array( $raw ) ) {
+            return [];
+        }
+
+        $out = [];
+        foreach ( $raw as $rule ) {
+            if ( ! is_array( $rule ) ) {
+                continue;
+            }
+
+            $mode = isset( $rule['mode'] ) && 'include' === $rule['mode'] ? 'include' : 'exclude';
+            $assetTypes = isset( $rule['asset_types'] ) && is_array( $rule['asset_types'] ) ? $rule['asset_types'] : [ 'style', 'script' ];
+            $assetTypes = array_values(
+                array_intersect(
+                    array_map( 'strval', $assetTypes ),
+                    [ 'style', 'script', 'both' ]
+                )
+            );
+            if ( [] === $assetTypes ) {
+                $assetTypes = [ 'style', 'script' ];
+            }
+
+            $out[] = [
+                'id' => sanitize_key( (string) ( $rule['id'] ?? uniqid( 'rule_', true ) ) ),
+                'enabled' => ! empty( $rule['enabled'] ),
+                'label' => sanitize_text_field( (string) ( $rule['label'] ?? '' ) ),
+                'mode' => $mode,
+                'asset_types' => $assetTypes,
+                'handles' => array_values( array_filter( array_map( 'sanitize_key', (array) ( $rule['handles'] ?? [] ) ) ) ),
+                'handle_patterns' => array_values(
+                    array_filter(
+                        array_map(
+                            static function ( $pattern ) {
+                                return sanitize_text_field( (string) $pattern );
+                            },
+                            (array) ( $rule['handle_patterns'] ?? [] )
+                        )
+                    )
+                ),
+                'conditions' => array_values( array_filter( array_map( 'sanitize_key', (array) ( $rule['conditions'] ?? [] ) ) ) ),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function getStored(): array
+    {
+        $stored = get_option( self::OPTION_KEY, [] );
+
+        return $this->sanitize( is_array( $stored ) ? $stored : [] );
+    }
+}

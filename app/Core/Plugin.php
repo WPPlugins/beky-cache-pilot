@@ -1,0 +1,196 @@
+<?php
+
+namespace Beky\CachePilot\Core;
+
+use Beky\CachePilot\Admin\Admin;
+use Beky\CachePilot\Admin\AdminClearCacheHandler;
+use Beky\CachePilot\Admin\AdminMenu;
+use Beky\CachePilot\Admin\AdminNotices;
+use Beky\CachePilot\Admin\AdminPageRenderer;
+use Beky\CachePilot\Admin\DashboardAssetsController;
+use Beky\CachePilot\Admin\SettingsFieldsRegistrar;
+use Beky\CachePilot\Admin\SettingsRegistration;
+use Beky\CachePilot\Admin\SettingsSanitizer;
+use Beky\CachePilot\API\AssetUnloadController;
+use Beky\CachePilot\API\PerformanceAuditController;
+use Beky\CachePilot\API\ImageOptimizationController;
+use Beky\CachePilot\API\DashboardController;
+use Beky\CachePilot\API\ManageOptionsGate;
+use Beky\CachePilot\API\PageCacheController;
+use Beky\CachePilot\Assets\AssetManager;
+use Beky\CachePilot\API\RouteRegistrar;
+use Beky\CachePilot\API\SettingsController;
+use Beky\CachePilot\Builders\BuilderRegistry;
+use Beky\CachePilot\Cache\CacheManagerInterface;
+use Beky\CachePilot\Cache\Page\CacheExpirationCleaner;
+use Beky\CachePilot\Cache\Page\CacheInvalidator;
+use Beky\CachePilot\Cache\Page\CacheManager as PageCacheManager;
+use Beky\CachePilot\Cache\Page\CacheScheduler;
+use Beky\CachePilot\Cache\Page\CacheStatsCollector;
+use Beky\CachePilot\Cache\Page\CacheWarmer;
+use Beky\CachePilot\Cache\TransientCacheManager;
+use Beky\CachePilot\Compatibility\CompatibilityManager;
+use Beky\CachePilot\Helpers\Logger;
+use Beky\CachePilot\Helpers\StoragePaths;
+use Beky\CachePilot\Builders\BuilderDetector;
+use Beky\CachePilot\Builders\Elementor\ElementorDetector;
+use Beky\CachePilot\Builders\Elementor\ElementorDynamicContentScanner;
+use Beky\CachePilot\Builders\Elementor\ElementorSafeCachePolicy;
+use Beky\CachePilot\Builders\Standard\StandardBuilderDetector;
+use Beky\CachePilot\Builders\Standard\StandardBuilderSafeCachePolicy;
+use Beky\CachePilot\Cache\Page\CompositePageBuilderCachePolicy;
+use Beky\CachePilot\Traits\SingletonTrait;
+
+/**
+ * Main plugin composition root.
+ */
+class Plugin
+{
+    use SingletonTrait;
+
+    private string $pluginFile;
+    private HookLoader $loader;
+    private CacheManagerInterface $cacheManager;
+    private CompatibilityManager $compatibilityManager;
+    private Admin $admin;
+    private RouteRegistrar $routeRegistrar;
+    private Logger $logger;
+    private PageCacheManager $pageCacheManager;
+    private CacheInvalidator $pageCacheInvalidator;
+    private CacheWarmer $pageCacheWarmer;
+    private CacheScheduler $pageCacheScheduler;
+    private AssetManager $assetManager;
+
+    public function __construct( string $pluginFile )
+    {
+        $this->pluginFile = $pluginFile;
+        $this->loader = new HookLoader();
+        $logFile = StoragePaths::resolveLogFile();
+        $this->logger = new Logger( $logFile );
+        $this->cacheManager = new TransientCacheManager();
+        $this->compatibilityManager = new CompatibilityManager( new BuilderDetector() );
+        $elementorDetector = new ElementorDetector();
+        $elementorScanner = new ElementorDynamicContentScanner( $elementorDetector );
+        $standardBuilderDetector = new StandardBuilderDetector();
+        $builderCachePolicy = new CompositePageBuilderCachePolicy(
+            [
+                new ElementorSafeCachePolicy( $elementorDetector, $elementorScanner ),
+                new StandardBuilderSafeCachePolicy( $standardBuilderDetector ),
+            ]
+        );
+        $builderCachePolicy->register();
+        $this->pageCacheManager = new PageCacheManager( $this->pluginPath(), null, $builderCachePolicy );
+        $this->pageCacheWarmer = new CacheWarmer( $this->pageCacheManager->getConfig() );
+        $this->pageCacheInvalidator = new CacheInvalidator( $this->pageCacheManager, $this->pageCacheWarmer );
+        $this->pageCacheScheduler = new CacheScheduler(
+            new CacheExpirationCleaner( $this->pageCacheManager->getWriter(), $this->pageCacheManager->getConfig() ),
+            $this->pageCacheWarmer,
+            $this->pageCacheManager->getConfig()
+        );
+        $this->pageCacheManager->getWriter()->ensureStorageLayout();
+
+        $sanitizer = new SettingsSanitizer();
+        $auth = new ManageOptionsGate();
+        $settingsRegistration = new SettingsRegistration( $sanitizer );
+        $settingsFieldsRegistrar = new SettingsFieldsRegistrar( $sanitizer );
+        $adminPageRenderer = new AdminPageRenderer(
+            $sanitizer,
+            $this->pageCacheManager,
+            $this->compatibilityManager->getBuilderDetector()
+        );
+        $adminMenu = new AdminMenu( $adminPageRenderer, $this->pluginFile );
+        $dashboardAssets = new DashboardAssetsController( $this->pluginFile );
+        $clearCacheHandler = new AdminClearCacheHandler( $this->pageCacheManager );
+        $adminNotices = new AdminNotices(
+            $sanitizer,
+            $this->pageCacheManager,
+            $this->compatibilityManager->getBuilderDetector()
+        );
+
+        $this->admin = new Admin(
+            $this->compatibilityManager,
+            $this->cacheManager,
+            $sanitizer,
+            $settingsRegistration,
+            $settingsFieldsRegistrar,
+            $adminMenu,
+            $dashboardAssets,
+            $clearCacheHandler,
+            $adminNotices
+        );
+
+        $cacheStats = new CacheStatsCollector( $this->pluginPath() );
+        $builderRegistry = new BuilderRegistry( $this->compatibilityManager->getBuilderDetector() );
+
+        $this->routeRegistrar = new RouteRegistrar(
+            new SettingsController( $sanitizer, $auth ),
+            new PageCacheController( $this->pageCacheManager, $auth, $this->pageCacheWarmer ),
+            new DashboardController( $auth, $sanitizer, $cacheStats, $builderRegistry ),
+            new AssetUnloadController( $auth ),
+            new ImageOptimizationController( $auth ),
+            new PerformanceAuditController( $auth )
+        );
+
+        $this->pageCacheManager->register();
+        $this->pageCacheInvalidator->register();
+        $this->pageCacheScheduler->register();
+        $this->assetManager = new AssetManager( $this->pageCacheManager );
+        $this->assetManager->register();
+        $this->registerHooks();
+    }
+
+    private function pluginPath( string $path = '' ): string
+    {
+        return plugin_dir_path( $this->pluginFile ) . ltrim( $path, '\\/' );
+    }
+
+    private function registerHooks(): void
+    {
+        $this->loader->addAction( 'plugins_loaded', [ HookCompat::class, 'register' ], 5 );
+        $this->loader->addAction( 'activate_' . plugin_basename( $this->pluginFile ), [ Activator::class, 'activate' ] );
+        $this->loader->addAction( 'deactivate_' . plugin_basename( $this->pluginFile ), [ Deactivator::class, 'deactivate' ] );
+        $this->loader->addAction( 'plugins_loaded', [ $this, 'onPluginsLoaded' ], 20 );
+        $this->loader->addAction( 'init', [ $this, 'registerRestRoutes' ] );
+        $this->loader->addAction( 'admin_init', [ $this->admin, 'registerSettings' ] );
+    }
+
+    public function onPluginsLoaded(): void
+    {
+        $this->compatibilityManager->initialize();
+        $this->admin->initialize();
+        $this->logger->info( 'Beky Cache Pilot initialized.' );
+    }
+
+    public function registerRestRoutes(): void
+    {
+        $this->routeRegistrar->registerRoutes();
+    }
+
+    public function getCacheManager(): CacheManagerInterface
+    {
+        return $this->cacheManager;
+    }
+
+    public function getLogger(): Logger
+    {
+        return $this->logger;
+    }
+
+    public function getPageCacheManager(): PageCacheManager
+    {
+        return $this->pageCacheManager;
+    }
+
+    public function getAssetManager(): AssetManager
+    {
+        return $this->assetManager;
+    }
+
+    /**
+     * Render Cache Pilot UI inside the Beky Platform admin shell.
+     */
+    public function renderAdminPage( string $pageSlug = AdminMenu::SLUG_CACHE ): void
+    {
+        $this->admin->renderAdminPage( $pageSlug );
+    }
+}

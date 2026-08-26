@@ -1,0 +1,133 @@
+/*
+ * WP-side admin menu styling. Loaded on every admin page so the
+ * "Feature plugins" divider renders correctly even when the user is
+ * not on a Beky screen.
+ *
+ * The divider is a non-link submenu item with class
+ * `.beky-submenu-divider-row`. Each feature plugin's submenu item
+ * carries `.beky-feature-plugin-item`. See class-admin.php
+ * `finalize_submenu()` for the injection logic.
+ */
+
+/* The divider row itself: a tiny pill-style header, non-interactive. */
+#adminmenu li.beky-submenu-divider-row {
+	pointer-events: none;
+}
+#adminmenu li.beky-submenu-divider-row > a,
+#adminmenu li.beky-submenu-divider-row > span {
+	display: block;
+	padding: 12px 12px 4px 14px !important;
+	font-size: 10px !important;
+	font-weight: 700 !important;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: rgba(255, 255, 255, 0.45) !important;
+	background: transparent !important;
+	cursor: default;
+	border-top: 1px solid rgba(255, 255, 255, 0.06);
+	margin-top: 6px;
+}
+#adminmenu li.beky-submenu-divider-row > a:hover,
+#adminmenu li.beky-submenu-divider-row > span:hover {
+	color: rgba(255, 255, 255, 0.45) !important;
+	background: transparent !important;
+}
+
+/* Feature plugin submenu items: tiny purple dot prefix to set them apart
+   from platform pages. AI Blog uses the Beky writing mascot instead. */
+#adminmenu li.beky-feature-plugin-item:not(.beky-feature-plugin-item--ai-blog):not(.beky-feature-plugin-item--has-menu-icon) > a::before {
+	content: "";
+	display: inline-block;
+	width: 6px;
+	height: 6px;
+	border-radius: 999px;
+	background: #4F46E5;
+	margin-right: 8px;
+	vertical-align: middle;
+	box-shadow: 0 0 6px rgba(79, 70, 229, 0.55);
+}
+#adminmenu li.beky-feature-plugin-item:not(.beky-feature-plugin-item--ai-blog):not(.beky-feature-plugin-item--has-menu-icon).current > a::before,
+#adminmenu li.beky-feature-plugin-item:not(.beky-feature-plugin-item--ai-blog):not(.beky-feature-plugin-item--has-menu-icon) > a:hover::before {
+	background: #fff;
+	box-shadow: 0 0 6px rgba(255, 255, 255, 0.4);
+}
+#adminmenu li.beky-feature-plugin-item--ai-blog > a::before {
+	content: "";
+	display: inline-block;
+	width: 18px;
+	height: 18px;
+	border-radius: 4px;
+	background: url("../img/Beky-Ai-writing-Logo.png") center / contain no-repeat;
+	margin-right: 6px;
+	vertical-align: middle;
+	box-shadow: none;
+}
+#adminmenu li.beky-feature-plugin-item--cache-pilot > a::before {
+	content: "" !important;
+	display: inline-block !important;
+	width: 18px;
+	height: 18px;
+	border-radius: 4px;
+	background: url("../img/Beky-Cache-Pilot-Logo.png") center / contain no-repeat !important;
+	margin-right: 6px;
+	vertical-align: middle;
+	box-shadow: none !important;
+}
+/* Beky top-level robot logo — rendered via CSS background-image instead
+   of the WP-emitted <img>. Some admin colour schemes apply
+   `filter: brightness(0) invert(1)` to every menu <img>; serving the
+   mascot as a background-image side-steps that mechanism so the full-
+   colour artwork stays intact. The original WP <img> is hidden and hard-
+   capped so a legacy 500×500 PNG cannot cover the sidebar if rules fail. */
+#adminmenu #toplevel_page_beky .wp-menu-image::before {
+	display: none !important;
+}
+#adminmenu #toplevel_page_beky .wp-menu-image {
+	overflow: hidden;
+	width: 36px;
+	height: 34px;
+}
+#adminmenu #toplevel_page_beky .wp-menu-image > img,
+#adminmenu #toplevel_page_beky .wp-menu-image img {
+	opacity: 0 !important;
+	width: 20px !important;
+	height: 20px !important;
+	max-width: 20px !important;
+	max-height: 20px !important;
+	object-fit: contain !important;
+}
+#adminmenu #toplevel_page_beky .wp-menu-image {
+	background-image: url("../img/Beky-main-logo.png") !important;
+	background-repeat: no-repeat !important;
+	background-position: center !important;
+	background-size: 22px 22px !important;
+	background-color: transparent !important;
+	filter: none !important;
+}
+#adminmenu #toplevel_page_beky:hover .wp-menu-image,
+#adminmenu #toplevel_page_beky.wp-has-current-submenu .wp-menu-image,
+#adminmenu #toplevel_page_beky.current .wp-menu-image {
+	background-image: url("../img/Beky-main-logo.png") !important;
+	filter: brightness(1.08) !important;
+}
+
+/* Standalone Cache Pilot top-level menu (when platform shell is inactive). */
+#adminmenu #toplevel_page_beky-cachepilot-cache .wp-menu-image {
+	overflow: hidden;
+	width: 36px;
+	height: 34px;
+	text-align: center;
+	background: transparent;
+}
+#adminmenu #toplevel_page_beky-cachepilot-cache .wp-menu-image img {
+	display: block;
+	width: 20px !important;
+	height: 20px !important;
+	max-width: 20px !important;
+	max-height: 20px !important;
+	margin: 6px auto 0;
+	padding: 0;
+	border: none;
+	object-fit: contain !important;
+	opacity: 0.85;
+}

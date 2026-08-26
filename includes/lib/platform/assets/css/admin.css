@@ -1,0 +1,1215 @@
+/*
+ * Beky admin UI — shared by every Beky feature plugin.
+ *
+ * Same visual language as the storefront (Inter + Merriweather, soft
+ * cards, primary indigo with glow). The `.oab-*` namespace is kept so
+ * existing `admin.js`, `editor.js`, `pipeline.js`, and PHP views
+ * continue to work without code changes.
+ *
+ * Note: `--oab-success` deliberately stays green — it semantically
+ * means "OK / success" in pills and status indicators, which is a
+ * universal convention independent of the brand color.
+ *
+ * Keep tokens in sync with `storefront/src/app/globals.css` and
+ * `storefront/tailwind.config.ts`.
+ */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Merriweather:wght@400;700&display=swap');
+
+.oab {
+	/* ── Color tokens (Beky indigo family) ──────────────────── */
+	--oab-bg:           #F5F5F5;
+	--oab-card:         #ffffff;
+	--oab-card-muted:   #FAFAFA;
+	--oab-card-mint:    #EEF2FF;
+	--oab-text:         #303030;
+	--oab-text-muted:   rgba(48, 48, 48, 0.60);
+	--oab-text-soft:    rgba(48, 48, 48, 0.45);
+	--oab-border:       rgba(0, 0, 0, 0.07);
+	--oab-border-strong:rgba(0, 0, 0, 0.12);
+	--oab-primary:      #4F46E5;
+	--oab-primary-700:  #3730A3;
+	--oab-primary-100:  #A5B4FC;
+	--oab-primary-50:   #EEF2FF;
+	--oab-success:      #4F46E5;
+	--oab-warn:         #f59e0b;
+	--oab-danger:       #dc2626;
+	--oab-info:         #1d4ed8;
+
+	/* ── Surfaces ─────────────────────────────────────── */
+	--oab-shadow:        0 1px 2px rgba(15, 23, 42, .04), 0 4px 16px rgba(15, 23, 42, .06);
+	--oab-shadow-glow:   0 0 16px rgba(79, 70, 229, .35), 0 0 40px rgba(79, 70, 229, .15);
+	--oab-shadow-strong: 0 12px 32px rgba(79, 70, 229, .12);
+
+	/* ── Geometry ────────────────────────────────────── */
+	--oab-radius:    14px;
+	--oab-radius-sm: 10px;
+	--oab-radius-lg: 20px;
+
+	/* ── Type ────────────────────────────────────────── */
+	--oab-font:         'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+	--oab-font-display: 'Merriweather', Georgia, serif;
+
+	margin: -10px -20px 0 -22px;
+	padding: 28px 36px 80px;
+	background: var(--oab-bg);
+	min-height: calc(100vh - 32px);
+	color: var(--oab-text);
+	font-family: var(--oab-font);
+	font-size: 14px;
+	line-height: 1.55;
+}
+
+.oab *,
+.oab *::before,
+.oab *::after { box-sizing: border-box; }
+
+.oab a            { color: var(--oab-primary-700); text-decoration: none; }
+.oab a:hover      { color: var(--oab-primary); text-decoration: underline; }
+
+/* ─── Shared type scale ──────────────────────────────────
+   Single source of truth for heading + body sizing across the whole
+   admin shell. Steps follow a ~1.4 ratio at the top tightening to
+   ~1.1 at the bottom, which reads as a natural visual hierarchy on
+   any feature plugin page that renders inside .oab (Dashboard,
+   Licenses, AI Blog, Newsroom, Atlas, …).
+
+       40px  .oab-wordmark           (logo)
+       28px  .oab h1 / page heading
+       18px  .oab h2 / card title
+       15px  .oab h3 / sub-section
+       14px  body (.oab default)
+       13px  .oab h4 / small body
+       12px  .oab small / meta / muted / code
+       11px  uppercase labels                                          */
+.oab h1, .oab h2, .oab h3, .oab h4 {
+	font-family: var(--oab-font);
+	color: #1E1B4B;
+	letter-spacing: -0.015em;
+	line-height: 1.25;
+	margin: 0 0 8px;
+}
+.oab h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+.oab h2 { font-size: 18px; font-weight: 700; }
+.oab h3 { font-size: 15px; font-weight: 600; }
+.oab h4 { font-size: 13px; font-weight: 600; }
+.oab p  { margin: 0 0 12px; }
+.oab small,
+.oab .oab-meta { font-size: 12px; color: var(--oab-text-muted); }
+.oab strong       { font-weight: 600; }
+.oab code         { background: var(--oab-card-muted); padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+
+/* ─── Topbar ───────────────────────────────────────── */
+.oab-topbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	margin-bottom: 28px;
+}
+.oab-brand {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 4px 0 2px;
+}
+/* Beky wordmark — text-only, theme-primary, weighty Inter set tightly so it
+   reads as a logo rather than a heading. Negative margin-left optically
+   aligns the "B" glyph stem with the title + subtitle stack beneath it.
+   `font-synthesis` lets the browser fake heavier weights when Inter Black
+   isn't installed, so the logo always lands hefty even without webfonts. */
+.oab-wordmark {
+	font-family: var(--oab-font), 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+	font-size: 40px;
+	font-weight: 800;
+	line-height: 0.9;
+	letter-spacing: -0.045em;
+	color: var(--oab-primary);
+	margin-left: -2px;
+	font-synthesis: weight;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	user-select: none;
+}
+.oab-brand-meta {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	margin-top: 2px;
+}
+.oab-brand-title {
+	font-family: var(--oab-font), 'Inter', -apple-system, sans-serif;
+	font-size: 13px;
+	font-weight: 600;
+	letter-spacing: -0.005em;
+	color: #1E1B4B;
+	line-height: 1.3;
+}
+.oab-brand-sub {
+	font-family: var(--oab-font), 'Inter', -apple-system, sans-serif;
+	font-size: 12px;
+	font-weight: 400;
+	color: var(--oab-text-muted);
+	letter-spacing: 0.005em;
+	line-height: 1.4;
+}
+
+.oab-topbar-meta  { display: flex; align-items: center; gap: 16px; }
+.oab-link         { font-size: 13px; }
+
+/* Shared info-icon pattern: small circular (i) button that toggles a tooltip
+   on click. Used next to section headers and inside CTAs. */
+.oab-info-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	margin-left: 8px;
+	padding: 0;
+	border: 1px solid var(--oab-primary);
+	background: transparent;
+	color: var(--oab-primary);
+	border-radius: 50%;
+	font-size: 11px;
+	font-weight: 700;
+	font-style: italic;
+	font-family: Georgia, "Times New Roman", serif;
+	cursor: pointer;
+	line-height: 1;
+	position: relative;
+	vertical-align: middle;
+}
+.oab-info-icon:hover { background: var(--oab-primary-50); }
+.oab-info-icon:focus { outline: 2px solid rgba(79, 70, 229, 0.35); outline-offset: 2px; }
+
+/* Variant for icons that sit inside a filled (theme-coloured) button. */
+.oab-info-icon--inline {
+	border-color: rgba(255, 255, 255, 0.7);
+	color: #fff;
+}
+.oab-info-icon--inline:hover { background: rgba(255, 255, 255, 0.15); }
+
+.oab-tooltip {
+	position: absolute;
+	left: 50%;
+	top: calc(100% + 8px);
+	transform: translateX(-50%);
+	width: max-content;
+	max-width: 280px;
+	padding: 8px 12px;
+	background: #1f2937;
+	color: #fff;
+	border-radius: 8px;
+	font-size: 12px;
+	font-style: normal;
+	font-weight: 400;
+	font-family: var(--oab-font-display, "Inter", system-ui, sans-serif);
+	line-height: 1.4;
+	white-space: normal;
+	text-align: left;
+	z-index: 50;
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+	pointer-events: none;
+}
+.oab-tooltip::before {
+	content: "";
+	position: absolute;
+	top: -4px;
+	left: 50%;
+	transform: translateX(-50%);
+	border: 4px solid transparent;
+	border-bottom-color: #1f2937;
+}
+
+/* ─── Pills ──────────────────────────────────────────── */
+.oab-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 12px;
+	border-radius: 999px;
+	background: #fff;
+	border: 1px solid var(--oab-border);
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--oab-text);
+	box-shadow: var(--oab-shadow);
+	white-space: nowrap;
+}
+.oab-pill .oab-sep         { color: var(--oab-border-strong); }
+.oab-pill.is-ok    .oab-dot{ background: var(--oab-success); }
+.oab-pill.is-warn  .oab-dot{ background: var(--oab-warn); }
+.oab-pill.is-bad   .oab-dot{ background: var(--oab-danger); }
+.oab-pill.is-muted .oab-dot{ background: var(--oab-border-strong); }
+.oab-pill--xs              { font-size: 11px; padding: 2px 10px; box-shadow: none; }
+
+.oab-dot {
+	width: 8px; height: 8px;
+	border-radius: 999px;
+	display: inline-block;
+}
+.oab-dot.is-ok { background: var(--oab-success); }
+
+/* ─── Shell: full-width main column ─────────────────────────── */
+/*
+ * Every Beky page renders a single full-width main column. Feature
+ * plugins used to have an in-page LEFT sidebar; that's been replaced by
+ * a horizontal `.oab-tabnav` rendered above the content — see layout.php.
+ */
+.oab-shell {
+	display: block;
+	width: 100%;
+}
+.oab-shell--solo { display: block; }
+
+/* ─── Horizontal tab nav (feature plugin sections) ──────────── */
+.oab-tabnav {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 0 0 22px;
+	padding: 8px;
+	background: linear-gradient(160deg, rgba(255, 255, 255, 0.85) 0%, rgba(238, 242, 255, 0.55) 100%);
+	border: 1px solid rgba(79, 70, 229, 0.16);
+	border-radius: var(--oab-radius);
+	box-shadow: var(--oab-shadow);
+	-webkit-backdrop-filter: blur(8px);
+	backdrop-filter: blur(8px);
+}
+.oab-tabnav-label {
+	display: inline-flex;
+	align-items: center;
+	padding: 0 12px 0 6px;
+	font-size: 11px;
+	font-weight: 700;
+	color: var(--oab-text-soft);
+	text-transform: uppercase;
+	letter-spacing: .08em;
+}
+.oab-tab {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 14px;
+	border-radius: var(--oab-radius-sm);
+	color: var(--oab-text);
+	font-weight: 500;
+	font-size: 13px;
+	text-decoration: none;
+	transition: background .15s ease, color .15s ease, transform .15s ease;
+	white-space: nowrap;
+}
+.oab-tab:hover {
+	background: var(--oab-primary-50);
+	color: var(--oab-text);
+	text-decoration: none;
+}
+.oab-tab.is-active {
+	background: linear-gradient(180deg, #6366F1 0%, var(--oab-primary) 55%, var(--oab-primary-700) 100%);
+	color: #fff;
+	box-shadow: 0 2px 6px rgba(79, 70, 229, .25);
+}
+.oab-tab.is-active:hover { color: #fff; }
+.oab-tab-icon {
+	width: 20px; height: 20px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 10px;
+	font-weight: 700;
+	border-radius: 6px;
+	background: rgba(0, 0, 0, .05);
+	color: var(--oab-text-muted);
+}
+.oab-tab.is-active .oab-tab-icon { background: rgba(255, 255, 255, .22); color: #fff; }
+
+/* ─── Main ────────────────────────────────────────────── */
+.oab-main {
+	width: 100%;
+	min-width: 0;
+	max-width: 1320px;
+}
+.oab-section {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	width: 100%;
+	gap: 18px;
+}
+.oab-section > *  { min-width: 0; }
+.oab-section-head { margin-bottom: 24px; }
+.oab-section-head h1 { margin: 0 0 6px; }   /* inherits 28px / 700 from .oab h1 */
+.oab-section-head p  { margin: 0; font-size: 13px; color: var(--oab-text-muted); line-height: 1.5; }
+.oab-muted        { color: var(--oab-text-muted); }
+
+/* ─── Cards ─────────────────────────────────────────── */
+.oab-card {
+	width: 100%;
+	background: var(--oab-card);
+	border: 1px solid var(--oab-border);
+	border-radius: var(--oab-radius);
+	box-shadow: var(--oab-shadow);
+	padding: 22px 24px;
+	box-sizing: border-box;
+}
+/* Card h2 inherits the global .oab h2 (18px / 700 / Inter / #1E1B4B);
+   only the bottom-margin is tuned here for card density. */
+.oab-card h2 { margin: 0 0 10px; }
+.oab-card h3 { margin: 0 0 6px; }
+.oab-card-muted    { background: var(--oab-card-muted); }
+/* Released licenses render with a muted background and reduced text
+   opacity so they're visually distinct from active ones. The card is
+   not clickable in this state. */
+.oab-card.is-released { background: var(--oab-card-muted); opacity: .85; }
+.oab-card.is-released h2 { color: var(--oab-text-soft); }
+
+.oab-card--gradient {
+	background: linear-gradient(140deg, #ffffff 0%, var(--oab-card-mint) 100%);
+	border-color: rgba(79, 70, 229, 0.18);
+}
+.oab-card--tinted {
+	background: linear-gradient(160deg, #ffffff 0%, rgba(238, 242, 255, 0.6) 100%);
+	border-color: rgba(79, 70, 229, 0.16);
+}
+
+.oab-card-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ─── Layout utilities ──────────────────────────────────── */
+.oab-grid                { display: grid; gap: 18px; }
+.oab-grid-2              { grid-template-columns: 1fr 1fr; }
+.oab-grid-3              { grid-template-columns: 1fr 1fr 1fr; }
+.oab-stack               { display: flex; flex-direction: column; gap: 10px; }
+.oab-stack-sm            { display: flex; flex-direction: column; gap: 6px; }
+.oab-cluster             { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.oab-row-between         { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.oab-span-2              { grid-column: span 2; }
+.oab-mt                  { margin-top: 16px; }
+.oab-mt-sm               { margin-top: 6px; }
+.oab-text-sm             { font-size: 13px; }
+.oab-text-xs             { font-size: 12px; }
+@media (max-width: 1100px) {
+	.oab-grid-3 { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 800px) {
+	.oab-grid-2, .oab-grid-3, .oab-span-2 { grid-template-columns: 1fr; grid-column: auto; }
+	.oab-tabnav      { padding: 6px; }
+	.oab-tabnav-label{ display: none; }
+}
+
+/* ─── Stat cards ───────────────────────────────────────── */
+.oab-stat-label  { font-size: 11px; color: var(--oab-text-muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
+.oab-stat-value  { font-family: var(--oab-font-display); font-size: 32px; font-weight: 700; margin: 6px 0 4px; letter-spacing: -0.02em; line-height: 1.1; }
+.oab-stat-divider{ color: var(--oab-text-soft); margin: 0 4px; font-weight: 400; }
+.oab-stat-of     { color: var(--oab-text-muted); font-weight: 400; font-size: 22px; }
+.oab-stat-sub    { font-size: 12px; color: var(--oab-text-muted); }
+
+/* ─── Buttons ────────────────────────────────────────── */
+.oab-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: 38px;
+	padding: 0 16px;
+	border-radius: 10px;
+	border: 1.5px solid var(--oab-border-strong);
+	background: #fff;
+	color: var(--oab-text);
+	font-family: var(--oab-font);
+	font-size: 13px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: transform .15s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease;
+	text-decoration: none;
+}
+.oab-btn:hover           { background: var(--oab-card-muted); border-color: var(--oab-text-soft); color: var(--oab-text); text-decoration: none; }
+.oab-btn:disabled        { opacity: .5; cursor: not-allowed; transform: none; }
+.oab-btn-primary {
+	background: var(--oab-primary);
+	border-color: rgba(79, 70, 229, 0.6);
+	color: #fff !important;
+	box-shadow: var(--oab-shadow-glow);
+}
+.oab-btn-primary:hover   { background: var(--oab-primary-700); border-color: var(--oab-primary-700); color: #fff !important; transform: translateY(-1px); }
+.oab-btn-danger          { color: var(--oab-danger); border-color: rgba(220, 38, 38, 0.30); }
+.oab-btn-danger:hover    { background: rgba(220, 38, 38, 0.06); color: var(--oab-danger); }
+.oab-btn-sm              { height: 32px; padding: 0 12px; font-size: 12px; }
+
+.oab-actions             { display: flex; gap: 8px; flex-wrap: wrap; }
+.oab-form-foot           { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.oab-form-foot--split    { justify-content: space-between; }
+
+/* ─── Inputs ─────────────────────────────────────────── */
+.oab-field { display: flex; flex-direction: column; gap: 6px; }
+.oab-field span {
+	font-size: 11px;
+	font-weight: 700;
+	color: var(--oab-text-muted);
+	text-transform: uppercase;
+	letter-spacing: .04em;
+}
+.oab input[type=text],
+.oab input[type=password],
+.oab input[type=email],
+.oab input[type=url],
+.oab input[type=number],
+.oab select,
+.oab textarea {
+	width: 100%;
+	height: 40px;
+	padding: 0 12px;
+	border-radius: 10px;
+	border: 1.5px solid rgba(79, 70, 229, 0.20);
+	background: #fff;
+	font: inherit;
+	color: var(--oab-text);
+	box-shadow: none;
+	transition: border .15s, box-shadow .15s;
+}
+.oab textarea            { height: auto; padding: 10px 12px; min-height: 110px; line-height: 1.55; }
+.oab input:focus, .oab select:focus, .oab textarea:focus {
+	outline: none;
+	border-color: rgba(79, 70, 229, 0.45);
+	box-shadow: 0 0 0 3px rgba(79, 70, 229, .12);
+}
+.oab .oab-help           { font-size: 12px; color: var(--oab-text-muted); margin-top: 8px; }
+
+/* ─── Toggles + segmented ─────────────────────────────────── */
+.oab-toggles { display: flex; flex-direction: column; gap: 12px; }
+.oab-toggle {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	padding: 12px 14px;
+	border: 1px solid var(--oab-border);
+	border-radius: var(--oab-radius-sm);
+	background: var(--oab-card-muted);
+	cursor: pointer;
+}
+.oab-toggle input        { position: absolute; opacity: 0; pointer-events: none; }
+.oab-switch {
+	width: 38px; height: 22px;
+	border-radius: 999px;
+	background: var(--oab-border-strong);
+	position: relative;
+	flex-shrink: 0;
+	margin-top: 2px;
+	transition: background .12s;
+}
+.oab-switch::after {
+	content: "";
+	position: absolute;
+	top: 2px; left: 2px;
+	width: 18px; height: 18px;
+	border-radius: 999px;
+	background: #fff;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, .2);
+	transition: transform .12s;
+}
+.oab-toggle input:checked + .oab-switch { background: var(--oab-primary); }
+.oab-toggle input:checked + .oab-switch::after { transform: translateX(16px); }
+.oab-toggle-label strong { display: block; font-weight: 600; }
+.oab-toggle-label em     { font-style: normal; font-size: 12px; color: var(--oab-text-muted); }
+
+.oab-segmented {
+	display: inline-flex;
+	background: var(--oab-card-muted);
+	border-radius: 999px;
+	padding: 4px;
+	gap: 4px;
+	margin: 12px 0;
+}
+.oab-segmented label {
+	padding: 6px 16px;
+	border-radius: 999px;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--oab-text-muted);
+	cursor: pointer;
+}
+.oab-segmented label.is-active {
+	background: #fff;
+	color: var(--oab-text);
+	box-shadow: var(--oab-shadow);
+}
+.oab-segmented input { display: none; }
+
+.oab-byok       { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--oab-border); }
+.oab-row        { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 700px) { .oab-row { grid-template-columns: 1fr; } }
+
+/* ─── Tables ─────────────────────────────────────────── */
+.oab-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 13px;
+}
+.oab-table th, .oab-table td {
+	text-align: left;
+	padding: 10px 12px;
+	border-bottom: 1px solid var(--oab-border);
+}
+.oab-table th {
+	color: var(--oab-text-muted);
+	font-weight: 700;
+	font-size: 11px;
+	text-transform: uppercase;
+	letter-spacing: .05em;
+}
+.oab-table tr.is-this td { background: rgba(79, 70, 229, .05); }
+
+.oab-meta-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
+.oab-meta-list li {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 10px 0;
+	border-bottom: 1px dashed var(--oab-border);
+	font-size: 13px;
+}
+.oab-meta-list li:last-child { border: 0; }
+.oab-meta-list span { color: var(--oab-text-muted); }
+.oab-meta-list code { background: var(--oab-card-muted); padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+
+.oab-tag {
+	display: inline-block;
+	padding: 1px 8px;
+	border-radius: 999px;
+	background: var(--oab-primary-50);
+	color: var(--oab-primary-700);
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: .02em;
+}
+.oab-tag-error { background: rgba(220, 38, 38, .10); color: #b91c1c; }
+.oab-tag-warn  { background: rgba(245, 158, 11, .12); color: #b45309; }
+.oab-tag-info  { background: rgba(29, 78, 216, .10);  color: #1d4ed8; }
+.oab-tag-debug { background: rgba(0, 0, 0, .06);      color: #475569; }
+
+/* ─── License row ──────────────────────────────────────── */
+.oab-license-row {
+	display: grid;
+	grid-template-columns: 1fr auto;
+	gap: 10px;
+}
+@media (max-width: 700px) { .oab-license-row { grid-template-columns: 1fr; } }
+.oab-license-row input { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .04em; }
+.oab-license-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+}
+
+/* ─── Licenses page (opl-*) ───────────────────────────── */
+.opl-licenses-intro { margin-bottom: 18px; }
+.opl-licenses-intro-text { margin: 0; line-height: 1.55; }
+
+.opl-billing-card {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	flex-wrap: wrap;
+	margin-bottom: 18px;
+}
+.opl-billing-copy h2 { margin: 0 0 6px; }
+.opl-billing-copy p { margin: 0; max-width: 52ch; }
+
+.opl-license-stack {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.opl-license-card {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	position: relative;
+	overflow: hidden;
+	padding: 18px 20px;
+}
+.opl-license-card::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: 0;
+	width: 3px;
+	background: var(--oab-border-strong);
+	opacity: 0.35;
+}
+.opl-license-card.opl-tone-is-ok::before    { background: var(--oab-success); opacity: 1; }
+.opl-license-card.opl-tone-is-warn::before  { background: var(--oab-warn);    opacity: 1; }
+.opl-license-card.opl-tone-is-muted::before { background: var(--oab-border-strong); opacity: 0.55; }
+.opl-license-card.is-released { background: var(--oab-card-muted); }
+
+.opl-license-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+}
+.opl-license-identity {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+}
+.opl-license-meta-head { min-width: 0; }
+.opl-license-badge {
+	flex-shrink: 0;
+	width: 40px;
+	height: 40px;
+	border-radius: 10px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	font-family: var(--oab-font-display);
+	font-size: 15px;
+	font-weight: 700;
+	color: var(--oab-primary-700);
+	background: var(--oab-primary-50);
+	border: 1px solid rgba(79, 70, 229, 0.16);
+}
+.opl-license-logo {
+	flex-shrink: 0;
+	width: 40px;
+	height: 40px;
+	border-radius: 10px;
+	object-fit: contain;
+	background: #fff;
+	border: 1px solid rgba(79, 70, 229, 0.10);
+	box-shadow: 0 1px 3px rgba(79, 70, 229, 0.08);
+}
+.opl-license-title {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 6px;
+	font-size: 16px;
+}
+.opl-license-tagline {
+	margin: 4px 0 0;
+	font-size: 12px;
+	line-height: 1.45;
+	color: var(--oab-text-muted);
+}
+
+/* Toolbar pinned to card bottom — key field + actions on one row */
+.opl-license-toolbar {
+	display: flex;
+	align-items: stretch;
+	gap: 8px;
+	margin-top: auto;
+}
+.opl-license-key-input {
+	flex: 1;
+	min-width: 0;
+	height: 38px;
+	padding: 0 12px;
+	border-radius: 10px;
+	border: 1.5px solid rgba(79, 70, 229, 0.20);
+	background: #fff;
+	font-family: ui-monospace, Menlo, Consolas, monospace;
+	font-size: 13px;
+	letter-spacing: 0.04em;
+	box-sizing: border-box;
+}
+.opl-license-key-input:focus {
+	outline: none;
+	border-color: rgba(79, 70, 229, 0.45);
+	box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.10);
+}
+.opl-license-key-input:disabled {
+	background: var(--oab-card-muted);
+	color: var(--oab-text-muted);
+	cursor: not-allowed;
+}
+.opl-license-actions {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 6px;
+}
+
+/* Plan strip — 2 tiles left, 2 tiles center */
+.opl-plan-strip {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	align-items: start;
+	gap: 10px 24px;
+	padding: 12px 14px;
+	border-radius: 10px;
+	background: linear-gradient(135deg, rgba(238, 242, 255, 0.55) 0%, rgba(255, 255, 255, 0.9) 100%);
+	border: 1px solid rgba(79, 70, 229, 0.12);
+}
+.opl-plan-col {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.opl-plan-col--left  { grid-column: 1; }
+.opl-plan-col--center { grid-column: 2; }
+.opl-plan-tile {
+	position: relative;
+	padding: 10px 12px 10px 14px;
+	border-radius: 8px;
+	background: rgba(255, 255, 255, 0.85);
+	border: 1px solid rgba(79, 70, 229, 0.08);
+	overflow: hidden;
+	min-width: 160px;
+}
+.opl-plan-tile::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: 8px;
+	bottom: 8px;
+	width: 3px;
+	border-radius: 0 2px 2px 0;
+	background: var(--oab-primary);
+	opacity: 0.7;
+}
+.opl-plan-tile--seats::before  { background: #6366f1; }
+.opl-plan-tile--credits::before { background: #8b5cf6; }
+.opl-plan-tile--renew::before  { background: #0ea5e9; }
+.opl-plan-tile-label {
+	display: block;
+	font-size: 10px;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	color: var(--oab-text-muted);
+	margin-bottom: 3px;
+}
+.opl-plan-tile-value {
+	display: block;
+	font-size: 14px;
+	font-weight: 700;
+	color: var(--oab-text);
+	line-height: 1.2;
+}
+.opl-plan-meter {
+	margin-top: 6px;
+	height: 4px;
+	border-radius: 999px;
+	background: rgba(79, 70, 229, 0.12);
+	overflow: hidden;
+}
+.opl-plan-meter-fill {
+	height: 100%;
+	border-radius: inherit;
+	background: linear-gradient(90deg, #8b5cf6 0%, var(--oab-primary) 100%);
+	transition: width 0.3s ease;
+}
+
+.opl-license-alert { margin: 0; }
+.opl-license-footnote { margin: 0; }
+
+@media (max-width: 640px) {
+	.opl-plan-strip { grid-template-columns: 1fr; }
+	.opl-plan-col--left,
+	.opl-plan-col--center { grid-column: 1; }
+	.opl-license-toolbar { flex-direction: column; }
+	.opl-license-actions { justify-content: flex-start; flex-wrap: wrap; }
+	.opl-license-actions .oab-btn { flex: 1 1 auto; }
+	.opl-billing-card { flex-direction: column; align-items: stretch; }
+	.opl-billing-card .oab-btn { width: 100%; }
+}
+
+.oab-alert {
+	margin-top: 10px;
+	padding: 12px 14px;
+	border-radius: var(--oab-radius-sm);
+	font-size: 13px;
+	border: 1px solid;
+}
+.oab-alert.is-warn { background: #fff7ed; border-color: #fed7aa; color: #9a3412; }
+.oab-alert.is-bad  { background: rgba(220, 38, 38, .06);  border-color: rgba(220, 38, 38, .25); color: #991b1b; }
+.oab-alert.is-ok   { background: var(--oab-primary-50);    border-color: rgba(79, 70, 229, .25); color: var(--oab-primary-700); }
+
+.oab-site-cell { display: inline-flex; align-items: center; gap: 8px; }
+
+/* ─── License grid + catalogue ────────────────────────── */
+.oab-license-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 18px;
+}
+@media (max-width: 900px) { .oab-license-grid { grid-template-columns: 1fr; } }
+
+/* "Available — buy on storefront" card. Matches the storefront's
+   glassy mint surface and links out instead of showing an input. */
+.oab-card--catalogue {
+	background: linear-gradient(160deg, rgba(255, 255, 255, 0.95) 0%, var(--oab-card-mint) 100%);
+	border-color: rgba(79, 70, 229, 0.18);
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+.oab-card--catalogue .oab-card-tagline {
+	font-size: 13px;
+	color: var(--oab-text-muted);
+	line-height: 1.55;
+	margin: 0;
+}
+.oab-card--catalogue .oab-card-actions { margin-top: 6px; }
+.oab-card-eyebrow {
+	display: inline-block;
+	font-size: 10px;
+	font-weight: 700;
+	letter-spacing: .08em;
+	text-transform: uppercase;
+	color: var(--oab-primary-700);
+	background: rgba(79, 70, 229, 0.10);
+	border: 1px solid rgba(79, 70, 229, 0.22);
+	border-radius: 999px;
+	padding: 3px 10px;
+}
+
+/* ─── Plan grid ────────────────────────────────────────── */
+.oab-plans {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 16px;
+	margin-top: 16px;
+}
+@media (max-width: 1100px) { .oab-plans { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 700px)  { .oab-plans { grid-template-columns: 1fr; } }
+.oab-plan {
+	position: relative;
+	background: #fff;
+	border: 1.5px solid var(--oab-border-strong);
+	border-radius: var(--oab-radius);
+	padding: 22px 20px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	transition: transform .25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow .25s ease;
+}
+.oab-plan:hover     { transform: translateY(-4px); box-shadow: 0 16px 40px rgba(0, 0, 0, .08); }
+.oab-plan.is-current{
+	background: linear-gradient(145deg, var(--oab-primary-50) 0%, #E0E7FF 100%);
+	border-color: rgba(79, 70, 229, 0.30);
+	box-shadow: 0 8px 40px rgba(79, 70, 229, .14);
+}
+.oab-plan h3        { margin: 0; font-size: 16px; font-weight: 700; }
+.oab-plan-badge {
+	position: absolute;
+	top: -12px; left: 50%;
+	transform: translateX(-50%);
+	background: var(--oab-primary);
+	color: #fff;
+	font-size: 11px;
+	font-weight: 700;
+	padding: 4px 12px;
+	border-radius: 999px;
+	letter-spacing: .02em;
+	white-space: nowrap;
+}
+.oab-price          { display: flex; align-items: baseline; gap: 2px; margin-top: 4px; }
+.oab-currency       { font-size: 14px; color: var(--oab-text-muted); vertical-align: top; }
+.oab-amount         { font-family: var(--oab-font-display); font-size: 32px; font-weight: 700; letter-spacing: -0.02em; }
+.oab-per            { font-size: 13px; color: var(--oab-text-muted); }
+.oab-price-y        { font-size: 12px; color: var(--oab-text-muted); }
+.oab-feature-list {
+	list-style: none;
+	padding: 0;
+	margin: 12px 0 16px;
+	font-size: 13px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.oab-feature-list li { padding-left: 22px; position: relative; color: var(--oab-text); }
+.oab-feature-list li::before {
+	content: "✓";
+	position: absolute;
+	left: 0;
+	color: var(--oab-primary);
+	font-weight: 700;
+}
+
+/* ─── Toast ──────────────────────────────────────────── */
+.oab-toast {
+	position: fixed;
+	right: 24px; bottom: 24px;
+	padding: 12px 16px;
+	border-radius: 12px;
+	background: var(--oab-text);
+	color: #fff;
+	font-size: 13px;
+	font-weight: 500;
+	box-shadow: 0 10px 30px rgba(0, 0, 0, .18);
+	transform: translateY(20px);
+	opacity: 0;
+	transition: opacity .18s, transform .18s;
+	z-index: 9999;
+	max-width: 360px;
+}
+.oab-toast.is-show     { opacity: 1; transform: translateY(0); }
+.oab-toast.is-error    { background: var(--oab-danger); }
+.oab-toast.is-success  { background: var(--oab-primary-700); }
+
+/* ─── Logs row colors ────────────────────────────────────── */
+.oab-log-warn  td { background: #fffaf2; }
+.oab-log-error td { background: rgba(220, 38, 38, .04); }
+
+/* ─── Onboarding steps ─────────────────────────────────── */
+.oab-onboard-steps {
+	list-style: none;
+	padding: 0;
+	margin: 14px 0 0;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.oab-onboard-step {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 12px 14px;
+	border-radius: 10px;
+	background: #fff;
+	border: 1px solid var(--oab-border);
+}
+.oab-onboard-step__icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px; height: 22px;
+	border-radius: 999px;
+	background: var(--oab-card-muted);
+	color: var(--oab-text-soft);
+	font-weight: 700;
+}
+.oab-onboard-step.is-done             { color: var(--oab-text-muted); }
+.oab-onboard-step.is-done .oab-onboard-step__label { text-decoration: line-through; }
+.oab-onboard-step.is-done .oab-onboard-step__icon  { background: var(--oab-primary-50); color: var(--oab-primary-700); }
+.oab-onboard-step__label { flex: 1; }
+
+/* ─── Bars ──────────────────────────────────────────── */
+.oab-bar {
+	background: var(--oab-border);
+	border-radius: 999px;
+	height: 6px;
+	overflow: hidden;
+}
+.oab-bar-fill {
+	background: linear-gradient(90deg, var(--oab-primary) 0%, var(--oab-primary-100) 100%);
+	height: 100%;
+}
+.oab-bar-lg { height: 10px; margin-top: 12px; }
+
+/* ─── Chips (tone presets) ───────────────────────────────── */
+.oab-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.oab-chip {
+	display: inline-flex; align-items: center; gap: 6px;
+	padding: 8px 14px;
+	border: 1.5px solid var(--oab-border-strong);
+	background: #fff; color: var(--oab-text);
+	border-radius: 999px; cursor: pointer;
+	font-size: 13px; font-weight: 500;
+	transition: all .12s;
+}
+.oab-chip input    { display: none; }
+.oab-chip:hover    { border-color: rgba(79, 70, 229, 0.30); }
+.oab-chip.is-on {
+	background: var(--oab-primary);
+	border-color: rgba(79, 70, 229, 0.6);
+	color: #fff;
+	box-shadow: var(--oab-shadow-glow);
+}
+.oab-chip.is-on::before { content: "✓ "; }
+
+/* ─── Pipeline filters + cards ──────────────────────────────── */
+.oab-pipefilter { display: flex; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; position: relative; z-index: 2; }
+.oab-pipefilter button {
+	height: 36px; padding: 0 16px;
+	border-radius: 999px;
+	border: 1.5px solid var(--oab-border-strong);
+	background: #fff; color: var(--oab-text);
+	font-size: 13px; font-weight: 600;
+	cursor: pointer; transition: all .12s;
+	position: relative; z-index: 1;
+}
+.oab-pipefilter button:hover                    { border-color: var(--oab-text-soft); }
+.oab-pipefilter button.is-active.is-warn        { background: var(--oab-warn);    border-color: var(--oab-warn);    color: #fff; }
+.oab-pipefilter button.is-active.is-ok          { background: var(--oab-success); border-color: var(--oab-success); color: #fff; }
+.oab-pipefilter button.is-active.is-danger      { background: var(--oab-danger);  border-color: var(--oab-danger);  color: #fff; }
+.oab-pipefilter button.is-active.is-neutral     { background: var(--oab-text);    border-color: var(--oab-text);    color: #fff; }
+.oab-pipefilter button.is-active.is-info        { background: var(--oab-info);    border-color: var(--oab-info);    color: #fff; }
+
+.oab-pipecard {
+	background: #fff;
+	border: 1px solid var(--oab-border);
+	border-radius: var(--oab-radius);
+	padding: 18px 22px;
+	margin-bottom: 12px;
+	box-shadow: var(--oab-shadow);
+	position: relative;
+}
+.oab-pipecard h3 {
+	font-size: 17px; font-weight: 700; margin: 0 0 8px;
+	letter-spacing: -0.01em;
+	padding-right: 130px;
+	font-family: var(--oab-font);
+}
+.oab-pipecard.oab-draggable     { padding-left: 36px; cursor: grab; }
+.oab-pipecard.oab-draggable:active { cursor: grabbing; }
+.oab-pipecard-meta              { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--oab-text-muted); margin-bottom: 8px; }
+.oab-pipecard-excerpt           { font-size: 14px; color: var(--oab-text-muted); line-height: 1.55; margin: 0 0 12px; }
+.oab-pipecard-status {
+	position: absolute; top: 18px; right: 22px;
+	padding: 4px 12px; border-radius: 999px;
+	font-size: 11px; font-weight: 700;
+	text-transform: lowercase; letter-spacing: .02em;
+}
+.oab-pipecard-status.is-pending  { background: #ffedd5; color: #9a3412; }
+.oab-pipecard-status.is-approved { background: var(--oab-primary-50); color: var(--oab-primary-700); }
+.oab-pipecard-status.is-published{ background: #dcfce7; color: #14532d; }
+.oab-pipecard-status.is-rejected { background: rgba(220, 38, 38, .10); color: #991b1b; }
+.oab-pipecard-status.is-suggested{ background: rgba(29, 78, 216, .08); color: #1d4ed8; }
+.oab-pipecard-status.is-generated{ background: rgba(29, 78, 216, .08); color: #1d4ed8; }
+
+.oab-drag-handle {
+	position: absolute;
+	left: 8px; top: 50%;
+	transform: translateY(-50%);
+	color: var(--oab-border-strong);
+	cursor: grab;
+	font-size: 18px;
+	user-select: none;
+}
+
+.oab-pipecard-actions { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 8px; }
+.oab-pipeaction {
+	display: inline-flex; align-items: center; gap: 6px;
+	color: var(--oab-primary-700);
+	font-size: 12px; font-weight: 700;
+	letter-spacing: .04em; text-transform: uppercase;
+	background: transparent; border: 0;
+	padding: 4px 0; cursor: pointer;
+	text-decoration: none;
+}
+.oab-pipeaction:hover           { color: var(--oab-primary); text-decoration: underline; }
+.oab-pipeaction.is-ok           { color: var(--oab-primary-700); }
+.oab-pipeaction.is-ok:hover     { color: var(--oab-primary); }
+.oab-pipeaction.is-danger       { color: var(--oab-danger); }
+.oab-pipeaction.is-danger:hover { color: #b91c1c; }
+
+/* ─── Modal ──────────────────────────────────────────── */
+.oab-modal-mask {
+	position: fixed; inset: 0;
+	background: rgba(15, 23, 42, 0.55);
+	display: flex; align-items: center; justify-content: center;
+	z-index: 100000; padding: 24px;
+}
+.oab-modal {
+	background: #fff; border-radius: var(--oab-radius);
+	max-width: 760px; width: 100%;
+	max-height: 86vh; overflow: hidden;
+	display: flex; flex-direction: column;
+	box-shadow: 0 30px 80px rgba(0, 0, 0, 0.25);
+}
+.oab-modal-head {
+	padding: 18px 22px;
+	border-bottom: 1px solid var(--oab-border);
+	display: flex; align-items: center; justify-content: space-between;
+}
+.oab-modal-head h2  { margin: 0; font-size: 17px; font-weight: 700; font-family: var(--oab-font); }
+.oab-modal-body     { padding: 22px; overflow-y: auto; line-height: 1.65; }
+.oab-modal-foot {
+	padding: 14px 22px;
+	border-top: 1px solid var(--oab-border);
+	display: flex; justify-content: flex-end; gap: 10px;
+	background: var(--oab-card-muted);
+}
+.oab-modal-close    { background: transparent; border: 0; cursor: pointer; font-size: 20px; color: var(--oab-text-muted); }
+.oab-modal-body .oab-edit-title {
+	width: 100%; height: 44px; padding: 0 12px;
+	border: 1.5px solid rgba(79, 70, 229, 0.20); border-radius: 10px;
+	font-size: 18px; font-weight: 700;
+}
+.oab-modal-body .oab-edit-content {
+	width: 100%; min-height: 320px; padding: 12px;
+	border: 1.5px solid rgba(79, 70, 229, 0.20); border-radius: 10px;
+	font-family: inherit; font-size: 14px; line-height: 1.65;
+}
+
+.oab-modal--draft { max-width: 760px; width: min(96vw, 760px); }
+.oab-draft-meta { margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--oab-border); }
+.oab-draft-preview { font-size: 15px; color: var(--oab-text); }
+.oab-draft-preview .oab-draft-h1 { font-size: 1.55rem; font-weight: 700; margin: 0 0 1rem; line-height: 1.25; }
+.oab-draft-preview .oab-draft-h2 { font-size: 1.2rem; font-weight: 700; margin: 1.35rem 0 0.65rem; line-height: 1.3; }
+.oab-draft-preview .oab-draft-h3 { font-size: 1.05rem; font-weight: 600; margin: 1rem 0 0.5rem; }
+.oab-draft-preview .oab-draft-p { margin: 0 0 0.85rem; }
+.oab-draft-preview .oab-draft-ul,
+.oab-draft-preview .oab-draft-ol { margin: 0 0 1rem 1.25rem; padding: 0; }
+.oab-draft-preview .oab-draft-ul li,
+.oab-draft-preview .oab-draft-ol li { margin-bottom: 0.35rem; }
+.oab-draft-preview .oab-draft-hr { border: 0; border-top: 1px solid var(--oab-border); margin: 1.25rem 0; }
+.oab-draft-preview .oab-draft-code { font-size: 0.9em; padding: 0.1em 0.35em; border-radius: 4px; background: var(--oab-card-muted); }
+.oab-draft-image-placeholder {
+	margin: 1.25rem 0; padding: 14px 16px; border-radius: 10px;
+	border: 1px dashed #94a3b8; background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+}
+.oab-draft-image-label {
+	display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.06em;
+	text-transform: uppercase; color: #64748b; margin-bottom: 6px;
+}
+.oab-draft-image-placeholder p { margin: 0; font-size: 13px; color: #475569; font-style: italic; }
+
+/* ─── Cost preview pill ──────────────────────────────────── */
+.oab-cost-hint {
+	display: inline-flex; align-items: center; gap: 6px;
+	margin-left: 8px;
+	font-size: 11px; font-weight: 600;
+	color: var(--oab-text-muted);
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: var(--oab-card-muted);
+	border: 1px solid var(--oab-border);
+}
+
+/* Cache Pilot sidebar — Beky link styles must not override native nav colours. */
+.oab .beky-cachepilot-dashboard-root .beky-cachepilot-sidebar a.beky-cachepilot-sidebar__item,
+.oab .beky-cachepilot-dashboard-root .beky-cachepilot-sidebar a.beky-cachepilot-sidebar__item:focus {
+	color: #6b7280;
+	text-decoration: none;
+}
+.oab .beky-cachepilot-dashboard-root .beky-cachepilot-sidebar a.beky-cachepilot-sidebar__item:hover {
+	color: #303030;
+	background: #f9fafb;
+	text-decoration: none;
+}
+.oab .beky-cachepilot-dashboard-root .beky-cachepilot-sidebar a.beky-cachepilot-sidebar__item.is-active,
+.oab .beky-cachepilot-dashboard-root .beky-cachepilot-sidebar a.beky-cachepilot-sidebar__item.is-active:hover {
+	color: #4f46e5;
+	background: #eef2ff;
+	border-left-color: #4f46e5;
+	text-decoration: none;
+}
+.oab .beky-cachepilot-dashboard-root .beky-cachepilot-sidebar a.beky-cachepilot-sidebar__item.is-active .beky-cachepilot-sidebar__icon {
+	color: #4f46e5;
+}
+
+/* Hard-size platform mascots — some staging stacks override global img rules. */
+.oab .oab-brand-headline .oab-wordmark__icon {
+	width: 36px !important;
+	height: 36px !important;
+	max-width: 36px !important;
+	max-height: 36px !important;
+	object-fit: contain;
+}
+
+.oab .oab-breadcrumb__mascot {
+	width: 18px !important;
+	height: 18px !important;
+	max-width: 18px !important;
+	max-height: 18px !important;
+	object-fit: contain;
+}

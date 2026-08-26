@@ -1,0 +1,38 @@
+/**
+ * Beky CachePilot admin sidebar icon — borderless, transparent background.
+ */
+#adminmenu #toplevel_page_beky-cachepilot-cache .wp-menu-image {
+	float: left;
+	width: 36px;
+	height: 34px;
+	overflow: hidden;
+	text-align: center;
+	background: transparent;
+}
+
+#adminmenu #toplevel_page_beky-cachepilot-cache .wp-menu-image img {
+	display: block;
+	width: 20px !important;
+	height: 20px !important;
+	max-width: 20px !important;
+	max-height: 20px !important;
+	margin: 6px auto 0;
+	padding: 0;
+	border: none;
+	border-radius: 0;
+	box-shadow: none;
+	background: transparent;
+	opacity: 0.85;
+	object-fit: contain !important;
+}
+
+#adminmenu #toplevel_page_beky-cachepilot-cache.wp-has-current-submenu .wp-menu-image img,
+#adminmenu #toplevel_page_beky-cachepilot-cache.wp-menu-open .wp-menu-image img,
+#adminmenu #toplevel_page_beky-cachepilot-cache:hover .wp-menu-image img {
+	opacity: 1;
+}
+
+/* Single top-level item — section navigation lives in the plugin UI. */
+#adminmenu #toplevel_page_beky-cachepilot-cache .wp-submenu {
+	display: none;
+}

@@ -1,0 +1,12 @@
+{
+  "name": "beky-cache-pilot",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "wp-scripts build && node scripts/postbuild.js",
+    "start": "wp-scripts start"
+  },
+  "devDependencies": {
+    "@wordpress/scripts": "^30.10.0"
+  }
+}

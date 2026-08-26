@@ -1,0 +1,195 @@
+/**
+ * Beky CachePilot admin UI — scoped to .beky-cachepilot-wrap.
+ */
+
+.beky-cachepilot-wrap {
+	max-width: 1100px;
+	margin-top: 12px;
+}
+
+.beky-cachepilot-wrap--dashboard {
+	max-width: none;
+	margin-top: 0;
+	padding-bottom: 32px;
+}
+
+.beky-cachepilot-wrap--dashboard > .notice {
+	margin: 16px 0 0;
+	max-width: none;
+}
+
+/* Hide duplicate WP admin h1 when React shell provides the hero */
+.beky-cachepilot-wrap--dashboard > h1,
+.beky-cachepilot-wrap--dashboard .wp-header-end {
+	display: none;
+}
+
+.beky-cachepilot-header {
+	margin-bottom: 24px;
+}
+
+.beky-cachepilot-title {
+	font-size: 1.75rem;
+	font-weight: 600;
+	letter-spacing: -0.02em;
+	margin: 0 0 4px;
+}
+
+.beky-cachepilot-subtitle {
+	margin: 0;
+	color: #646970;
+	font-size: 14px;
+}
+
+.beky-cachepilot-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+	gap: 20px;
+	margin-bottom: 24px;
+}
+
+.beky-cachepilot-dashboard-grid {
+	margin-top: 8px;
+}
+
+.beky-cachepilot-card {
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-radius: 10px;
+	padding: 20px 22px;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.beky-cachepilot-card h2,
+.beky-cachepilot-card h3 {
+	margin-top: 0;
+	font-size: 1.05rem;
+	font-weight: 600;
+}
+
+.beky-cachepilot-card--wide {
+	grid-column: 1 / -1;
+}
+
+.beky-cachepilot-card--inline {
+	margin-top: 24px;
+	max-width: 520px;
+}
+
+.beky-cachepilot-card--inline .button {
+	margin-top: 8px;
+}
+
+.beky-cachepilot-kv {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.beky-cachepilot-kv li {
+	display: flex;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 10px 0;
+	border-bottom: 1px solid #f0f0f1;
+	font-size: 14px;
+}
+
+.beky-cachepilot-kv li:last-child {
+	border-bottom: 0;
+}
+
+.beky-cachepilot-kv span {
+	color: #646970;
+}
+
+.beky-cachepilot-lead {
+	font-size: 15px;
+	margin: 0 0 8px;
+}
+
+.beky-cachepilot-muted {
+	color: #646970;
+	font-size: 13px;
+	margin: 0 0 12px;
+}
+
+.beky-cachepilot-dashboard-root {
+	min-height: 120px;
+}
+
+/* Beky Platform shell — keep mascot/icons sized even when layout CSS is blocked. */
+.oab .oab-brand-headline .oab-wordmark__icon,
+.oab .oab-breadcrumb__mascot {
+	flex-shrink: 0;
+	object-fit: contain;
+}
+
+.oab[data-plugin="cache-pilot"] .beky-cachepilot-hero__mark {
+	display: none !important;
+}
+
+.oab[data-plugin="cache-pilot"] .beky-cachepilot-title {
+	font-size: 0 !important;
+	line-height: 1 !important;
+	margin: 0 !important;
+	gap: 0 !important;
+}
+
+.oab[data-plugin="cache-pilot"] .beky-cachepilot-version {
+	font-size: 12px !important;
+	line-height: 1.4 !important;
+}
+
+.oab[data-plugin="cache-pilot"] .beky-cachepilot-page-header__brand {
+	align-items: flex-start;
+	gap: 0;
+}
+
+.oab[data-plugin="cache-pilot"] .beky-cachepilot-page-header__titles {
+	gap: 6px;
+}
+
+.oab[data-plugin="cache-pilot"] .beky-cachepilot-subtitle {
+	margin: 0;
+	font-size: 13px;
+}
+
+.beky-cachepilot-hero__mark-img {
+	width: 48px !important;
+	height: 48px !important;
+	max-width: 48px !important;
+	max-height: 48px !important;
+	object-fit: contain;
+}
+
+.beky-cachepilot-form .form-table {
+	margin-top: 8px;
+}
+
+.beky-cachepilot-form .form-table th {
+	padding-left: 0;
+	width: 220px;
+}
+
+.beky-cachepilot-form .submit {
+	margin-top: 16px;
+}
+
+@media screen and (max-width: 782px) {
+	.beky-cachepilot-wrap {
+		margin-right: 12px;
+	}
+
+	.beky-cachepilot-wrap--dashboard {
+		margin-right: 0;
+	}
+
+	.beky-cachepilot-wrap--dashboard > .notice {
+		margin: 12px 0 0;
+	}
+
+	.beky-cachepilot-form .form-table th {
+		width: auto;
+	}
+}

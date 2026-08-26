@@ -1,0 +1,187 @@
+
+/*
+ * Breadcrumb header polish — scoped under .oab so it cannot leak into
+ * the rest of wp-admin. The persistent topbar now ends in a thin
+ * dividing line (#E5E7EB) so the breadcrumb navigation area is
+ * visually distinct from the page content below it.
+ *
+ * Color tokens used here mirror the platform's design palette:
+ *   purple  #4F46E5 — root "Beky" / interactive
+ *   dark    #1E1B4B — current page label
+ *   muted   #6B7280 — single-line description
+ *   border  #E5E7EB — divider line + separator chevron at lower opacity
+ */
+
+/* Divider — sits at the bottom of the topbar across the full width.
+ * Padding-bottom gives the breadcrumb a little air before the line; the
+ * existing 28px margin-bottom on .oab-topbar keeps the line clear of the
+ * first card / tabnav. */
+.oab .oab-topbar {
+	border-bottom: 1px solid #E5E7EB;
+	padding-bottom: 14px;
+	align-items: flex-end;
+}
+
+/* The brand-meta column now holds only the breadcrumb (the description
+ * moved up onto the info-icon tooltip in the headline row above), so
+ * the gap is just a couple px between wordmark line and breadcrumb. */
+.oab .oab-topbar .oab-brand-meta {
+	gap: 0;
+	margin-top: 4px;
+}
+
+/* Headline row — big purple page-title wordmark + small (i) info icon
+ * sitting flush to its right. The icon is vertically anchored near the
+ * top of the wordmark line (the wordmark has line-height 0.9 so its
+ * cap-height visual top sits close to the row top) so it reads as a
+ * sibling of the title, not as a label hanging off it. */
+.oab .oab-brand-headline {
+	display: inline-flex;
+	align-items: flex-start;
+	gap: 8px;
+}
+.oab .oab-brand-headline .oab-wordmark__icon {
+	width: 36px !important;
+	height: 36px !important;
+	max-width: 36px !important;
+	max-height: 36px !important;
+	object-fit: contain;
+	flex-shrink: 0;
+	display: block;
+	margin-top: 2px;
+}
+
+/* Hover-only info icon — small circular purple chip with an italic "i"
+ * inside; description text appears as a tooltip on hover / keyboard
+ * focus. Pure CSS, no JS, no listener wiring. Uses the user-specified
+ * #4F46E5 / #1E1B4B / #6B7280 / #E5E7EB tokens.
+ *
+ * The selector is scoped under .oab .oab-brand-headline so this hover
+ * variant does not bleed into the existing click-toggle .oab-info-icon
+ * pattern used elsewhere (e.g. Topic Pool). */
+.oab .oab-brand-headline .oab-info-icon--hover {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	background: #4F46E5;
+	color: #fff;
+	font-family: ui-serif, Georgia, 'Times New Roman', serif;
+	font-style: italic;
+	font-weight: 700;
+	font-size: 10px;
+	line-height: 1;
+	cursor: help;
+	position: relative;
+	user-select: none;
+	margin-top: 6px;
+	box-shadow: 0 1px 3px rgba(79, 70, 229, 0.35);
+	transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+.oab .oab-brand-headline .oab-info-icon--hover:hover,
+.oab .oab-brand-headline .oab-info-icon--hover:focus-visible {
+	background: #4338CA;
+	outline: none;
+	box-shadow: 0 2px 6px rgba(79, 70, 229, 0.45);
+}
+/* Tooltip chevron */
+.oab .oab-brand-headline .oab-info-icon--hover::before {
+	content: "";
+	position: absolute;
+	top: calc(100% + 2px);
+	left: 50%;
+	transform: translateX(-50%);
+	border: 6px solid transparent;
+	border-bottom-color: #1E1B4B;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.15s ease;
+	z-index: 51;
+}
+/* Tooltip body — reads `data-tooltip` for content; text styling reset
+ * because the icon itself uses italic-serif and we want plain sans-serif
+ * inside the bubble. */
+.oab .oab-brand-headline .oab-info-icon--hover::after {
+	content: attr(data-tooltip);
+	position: absolute;
+	top: calc(100% + 12px);
+	left: 50%;
+	transform: translateX(-50%) translateY(-4px);
+	min-width: 240px;
+	max-width: 320px;
+	padding: 10px 12px;
+	border-radius: 8px;
+	background: #1E1B4B;
+	color: #fff;
+	font: 400 12px/1.45 var(--oab-font), 'Inter', -apple-system, sans-serif;
+	font-style: normal;
+	text-transform: none;
+	letter-spacing: 0;
+	white-space: normal;
+	text-align: left;
+	box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.15s ease, transform 0.15s ease;
+	z-index: 50;
+}
+.oab .oab-brand-headline .oab-info-icon--hover:hover::before,
+.oab .oab-brand-headline .oab-info-icon--hover:focus-visible::before {
+	opacity: 1;
+}
+.oab .oab-brand-headline .oab-info-icon--hover:hover::after,
+.oab .oab-brand-headline .oab-info-icon--hover:focus-visible::after {
+	opacity: 1;
+	transform: translateX(-50%) translateY(0);
+}
+
+/* Breadcrumb row */
+.oab .oab-breadcrumb {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	font-family: var(--oab-font), 'Inter', -apple-system, sans-serif;
+	font-size: 13px;
+	line-height: 1.4;
+}
+.oab .oab-breadcrumb__root,
+.oab .oab-breadcrumb__link {
+	color: #4F46E5;
+	font-weight: 600;
+	text-decoration: none;
+	transition: color 0.15s ease;
+}
+.oab .oab-breadcrumb__root {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.oab .oab-breadcrumb__mascot {
+	width: 18px !important;
+	height: 18px !important;
+	max-width: 18px !important;
+	max-height: 18px !important;
+	object-fit: contain;
+	flex-shrink: 0;
+	display: block;
+}
+.oab .oab-breadcrumb__root:hover,
+.oab .oab-breadcrumb__link:hover,
+.oab .oab-breadcrumb__root:focus-visible,
+.oab .oab-breadcrumb__link:focus-visible {
+	color: #4338CA;
+	text-decoration: underline;
+}
+.oab .oab-breadcrumb__sep {
+	color: #9CA3AF;
+	font-size: 14px;
+	line-height: 1;
+	user-select: none;
+}
+.oab .oab-breadcrumb__current {
+	color: #1E1B4B;
+	font-weight: 500;
+}

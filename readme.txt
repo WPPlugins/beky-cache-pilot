@@ -4,7 +4,7 @@ Tags: performance, optimization, cache, preload, compatibility
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.2
+Stable tag: 1.0.3
 License: GPLv2+
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -16,9 +16,19 @@ Beky Cache Pilot is a product of [Beky](https://beky.io/). Official site: [beky.
 
 == Description ==
 
+https://vimeo.com/1229513794/2bfc509d0c
+
 Beky Cache Pilot is built for compatibility first: Safe Mode is enabled by default, builder detection runs before caching, and each module can be enabled independently — so you get Core Web Vitals gains without breaking editors, dynamic widgets, or checkout flows.
 
 Works on any hosting. No server lock-in. No aggressive defaults.
+
+= What's new =
+
+* **Elementor pages with static dynamic tags are now cached** — Buttons and links using Elementor's "Internal URL" (and other tags that are the same for every visitor, such as site and post titles, URLs, and the site logo) no longer force a page to skip the cache. Tags that change per visitor or over time still bypass it.
+* **Full page cache works on more themes** — Pages on block themes and lightweight classic themes are now cached, not only page-builder pages.
+* **Optimization Intelligence** — Measure real LCP, CLS, INP, FCP, and TTFB and apply one-click, reversible fixes for layout shifts and slow LCP.
+* **Static asset cache** — Optionally serve CSS, JavaScript, fonts, and images from a local cache with long-lived browser cache headers.
+* **Lighter pages** — The theme stylesheet is no longer downloaded twice, and no broken Google Fonts request is added to sites that don't use Google Fonts.
 
 = Why Beky Cache Pilot? =
 
@@ -157,6 +167,9 @@ Elementor, Divi, Bricks, Beaver Builder, WP Bakery (Visual Composer), and SiteOr
 
 == Changelog ==
 
+= 1.0.3 =
+* Added a product video and a "What's new" section to the plugin description. No code changes.
+
 = 1.0.2 =
 * New: Optimization Intelligence — measures LCP, CLS, INP, FCP, and TTFB, attributes layout shifts and slow LCP elements, and offers one-click, reversible fixes.
 * New: Static asset cache with local mirroring and long-lived browser cache headers (off by default).
@@ -184,6 +197,9 @@ Elementor, Divi, Bricks, Beaver Builder, WP Bakery (Visual Composer), and SiteOr
 * Initial release: full page cache, asset optimization, conditional asset unloading, LCP/FCP optimization, performance audit, and builder compatibility layer.
 
 == Upgrade Notice ==
+
+= 1.0.3 =
+Documentation-only update (plugin description and video). No code changes from 1.0.2.
 
 = 1.0.2 =
 Adds Optimization Intelligence, a static asset cache, and CLS fixes. The static asset cache and real-visitor measurement are off by default; review the new Cache and Optimization tab settings after updating.

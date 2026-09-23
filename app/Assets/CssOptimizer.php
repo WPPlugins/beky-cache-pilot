@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Assets;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Minifies inline &lt;style&gt; blocks only. Never merges or concatenates stylesheets.
  */

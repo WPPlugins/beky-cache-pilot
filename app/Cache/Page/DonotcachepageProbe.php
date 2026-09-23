@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Cache\Page;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Best-effort context when {@see DONOTCACHEPAGE} is evaluated (PHP cannot attribute constant definition to a caller after the fact).
  */

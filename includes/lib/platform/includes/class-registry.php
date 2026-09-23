@@ -1,7 +1,7 @@
 <?php
 /**
  * Holds the set of registered feature plugins and the per-slug services
- * (License, Settings, Updater, Settings_Sync, Credits) created for each.
+ * (License, Settings, Settings_Sync, Credits) created for each.
  *
  * @package Beky_Platform
  */

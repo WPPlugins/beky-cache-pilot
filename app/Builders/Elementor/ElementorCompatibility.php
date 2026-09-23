@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Builders\Elementor;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Coordinates Elementor-specific compatibility (detection, safe mode, light optimizer, dynamic scan).
  */

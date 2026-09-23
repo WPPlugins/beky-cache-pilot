@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Assets\Images;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Assets\AssetSettings;
 
 /**

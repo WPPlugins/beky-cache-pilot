@@ -1,19 +1,6 @@
 <?php
 /**
- * Shared brand-voice prompt augmentation.
- *
- * The AI Blog plugin pioneered this — every prompt sent to the central
- * server gets a "BRAND CONTEXT" preamble built from the user's Brand &
- * Voice settings. Newsroom and Audience need exactly the same block, so
- * the helper lives here and any plugin's settings (under the `brand` key)
- * get picked up automatically.
- *
- * Resolution order for the brand source:
- *   1. The plugin's own `brand` settings, if any (Newsroom + Audience can
- *      opt to inherit AI Blog's brand by leaving theirs empty).
- *   2. The AI Blog plugin's `brand` settings — the canonical source for
- *      sites that have already set it up.
- *   3. Empty string when nothing is configured yet.
+ * Shared brand-voice prompt augmentation for Beky feature plugins.
  *
  * @package Beky_Platform
  */
@@ -40,10 +27,12 @@ class Brand {
 		}
 
 		$lines = [];
-		if ( ! empty( $brand['name'] ) )    { $lines[] = 'Brand: '    . $brand['name']; }
-		if ( ! empty( $brand['tagline'] ) ) { $lines[] = 'Tagline: '  . $brand['tagline']; }
-		if ( ! empty( $brand['audience'] ) ) { $lines[] = 'Audience: ' . $brand['audience']; }
-		if ( ! empty( $brand['voice'] ) )   { $lines[] = 'Voice: '    . $brand['voice']; }
+		if ( ! empty( $brand['name'] ) )       { $lines[] = 'Brand: '       . $brand['name']; }
+		if ( ! empty( $brand['tagline'] ) )    { $lines[] = 'Tagline: '     . $brand['tagline']; }
+		if ( ! empty( $brand['audience'] ) )   { $lines[] = 'Audience: '    . $brand['audience']; }
+		if ( ! empty( $brand['voice'] ) )      { $lines[] = 'Voice: '       . $brand['voice']; }
+		if ( ! empty( $brand['niche'] ) )      { $lines[] = 'Niche: '       . $brand['niche']; }
+		if ( ! empty( $brand['pain_point'] ) ) { $lines[] = 'Pain points: ' . $brand['pain_point']; }
 
 		if ( ! empty( $brand['tone_presets'] ) && is_array( $brand['tone_presets'] ) ) {
 			$lines[] = 'Tone: ' . implode( ', ', $brand['tone_presets'] );
@@ -75,17 +64,15 @@ class Brand {
 		if ( ! empty( $brand['name'] ) ) {
 			$lines[] = 'Brand: ' . $brand['name'];
 		}
+		if ( ! empty( $brand['voice'] ) ) {
+			$lines[] = 'Voice: ' . $brand['voice'];
+		}
 		if ( ! empty( $brand['tone_presets'] ) && is_array( $brand['tone_presets'] ) ) {
 			$lines[] = 'Visual tone: ' . implode( ', ', $brand['tone_presets'] );
 		}
-		if ( ! empty( $brand['colors'] ) && is_array( $brand['colors'] ) ) {
-			$swatches = array_map(
-				static fn( $c ) => ( $c['hex'] ?? '' ) . ( ! empty( $c['name'] ) ? ' (' . $c['name'] . ')' : '' ),
-				array_filter( $brand['colors'], static fn( $c ) => ! empty( $c['hex'] ) )
-			);
-			if ( $swatches ) {
-				$lines[] = 'Required color palette — use as dominant colors in the composition: ' . implode( ', ', $swatches );
-			}
+		$colors = self::primary_colors_string( $slug, 8 );
+		if ( $colors ) {
+			$lines[] = 'Required color palette — use as dominant colors in the composition: ' . $colors;
 		}
 		if ( ! $lines ) {
 			return '';
@@ -94,18 +81,168 @@ class Brand {
 	}
 
 	/**
+	 * Hard visual rules for AI image prompts (no invented logos, palette lock).
+	 *
+	 * @param bool $with_logo When true, the real brand logo is supplied to the
+	 *                        model as a reference image, so instruct it to
+	 *                        reproduce that logo exactly instead of forbidding logos.
+	 */
+	public static function image_rules( string $slug = '', bool $with_logo = false ): string {
+		if ( ! self::resolve( $slug ) ) {
+			return '';
+		}
+
+		$lines = $with_logo
+			? [
+				'Photographic or illustrative scene only.',
+				'Incorporate the brand logo supplied as the attached reference image, reproduced exactly as given — do not redraw, recolor, restyle, distort, or invent a logo.',
+			]
+			: [
+				'Photographic or illustrative scene only.',
+				'Do NOT include logos, wordmarks, watermarks, brand marks, or readable text in the image.',
+			];
+		if ( ! $with_logo && self::logo_stamp_enabled( $slug ) ) {
+			$lines[] = 'Leave clear space at the bottom-right for a logo overlay — no graphics in that corner.';
+		}
+		$colors = self::primary_colors_string( $slug, 8 );
+		if ( $colors ) {
+			$lines[] = 'Use ONLY these brand colors as dominant tones: ' . $colors . '.';
+		}
+
+		return "\nBrand visual constraints:\n"
+			. implode( "\n", array_map( static fn( $l ) => '  • ' . $l, $lines ) );
+	}
+
+	/**
+	 * Combined suffix for image generation prompts.
+	 *
+	 * @param bool $with_logo Pass true when the real brand logo is attached as a
+	 *                        reference image (see image_rules()).
+	 */
+	public static function image_prompt_suffix( string $slug = '', bool $with_logo = false ): string {
+		return self::image_context( $slug ) . self::image_rules( $slug, $with_logo );
+	}
+
+	/**
+	 * System-prompt preamble: hard brand rules for all text AI ops.
+	 */
+	public static function rules_block( string $slug = '' ): string {
+		$brand = self::resolve( $slug );
+		if ( ! $brand ) {
+			return '';
+		}
+
+		$lines = [
+			'Apply the saved brand voice, audience, and tone presets consistently in every response.',
+			'Do not invent a new brand identity, competing voice, or off-brand messaging.',
+		];
+
+		if ( ! empty( $brand['avoid_words'] ) && is_array( $brand['avoid_words'] ) ) {
+			$lines[] = 'Never use these words/phrases: ' . implode( ', ', $brand['avoid_words'] ) . '.';
+		}
+		if ( ! empty( $brand['favor_words'] ) && is_array( $brand['favor_words'] ) ) {
+			$lines[] = 'Prefer these words/phrases where natural: ' . implode( ', ', $brand['favor_words'] ) . '.';
+		}
+
+		$colors = self::primary_colors_string( $slug, 8 );
+		if ( $colors ) {
+			$lines[] = 'When describing visuals or color, use only this palette: ' . $colors . '.';
+		}
+
+		return "BRAND RULES (mandatory — apply to every response):\n"
+			. implode( "\n", array_map( static fn( $l ) => '  • ' . $l, $lines ) )
+			. "\n\n";
+	}
+
+	/**
+	 * @return array<int, array{name: string, hex: string, slug?: string}>
+	 */
+	public static function primary_colors( string $slug = '', int $limit = 8 ): array {
+		$brand = self::resolve( $slug );
+		if ( empty( $brand['colors'] ) || ! is_array( $brand['colors'] ) ) {
+			return [];
+		}
+
+		$out  = [];
+		$seen = [];
+		foreach ( $brand['colors'] as $color ) {
+			if ( ! is_array( $color ) ) {
+				continue;
+			}
+			$hex = self::normalize_color_hex( (string) ( $color['hex'] ?? $color['color'] ?? '' ) );
+			if ( ! $hex || isset( $seen[ $hex ] ) ) {
+				continue;
+			}
+			$seen[ $hex ] = true;
+			$entry = [
+				'name' => sanitize_text_field( (string) ( $color['name'] ?? 'Color' ) ) ?: 'Color',
+				'hex'  => $hex,
+			];
+			if ( ! empty( $color['slug'] ) ) {
+				$entry['slug'] = sanitize_key( (string) $color['slug'] );
+			}
+			$out[] = $entry;
+			if ( count( $out ) >= $limit ) {
+				break;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Flat color string for prompts (capped).
+	 */
+	public static function primary_colors_string( string $slug = '', int $limit = 8 ): string {
+		$swatches = array_map(
+			static fn( $c ) => $c['hex'] . ( ! empty( $c['name'] ) ? ' (' . $c['name'] . ')' : '' ),
+			self::primary_colors( $slug, $limit )
+		);
+		return implode( ', ', array_filter( $swatches ) );
+	}
+
+	/**
+	 * Whether post-save logo stamping is enabled (requires logo_url).
+	 */
+	public static function logo_stamp_enabled( string $slug = '' ): bool {
+		$brand = self::resolve( $slug );
+		if ( empty( $brand['logo_url'] ) ) {
+			return false;
+		}
+		if ( array_key_exists( 'logo_stamp_enabled', $brand ) ) {
+			return ! empty( $brand['logo_stamp_enabled'] );
+		}
+		return true;
+	}
+
+	/**
+	 * @return string Normalized hex or empty.
+	 */
+	public static function logo_url( string $slug = '' ): string {
+		$brand = self::resolve( $slug );
+		return ! empty( $brand['logo_url'] ) ? esc_url_raw( (string) $brand['logo_url'] ) : '';
+	}
+
+	/**
 	 * Flat color string for brand_image_colors in draft generation API payloads.
 	 */
 	public static function image_colors_string( string $slug = '' ): string {
-		$brand = self::resolve( $slug );
-		if ( empty( $brand['colors'] ) || ! is_array( $brand['colors'] ) ) {
-			return '';
+		return self::primary_colors_string( $slug, 8 );
+	}
+
+	/**
+	 * Prepend brand rules to a resolved system prompt payload field.
+	 *
+	 * @param array<string, mixed> $payload
+	 * @return array<string, mixed>
+	 */
+	public static function prepend_system_rules( array $payload, string $slug = 'ai-blog' ): array {
+		$rules = self::rules_block( $slug );
+		if ( '' === $rules ) {
+			return $payload;
 		}
-		$swatches = array_map(
-			static fn( $c ) => ( $c['hex'] ?? '' ) . ( ! empty( $c['name'] ) ? ' (' . $c['name'] . ')' : '' ),
-			array_filter( $brand['colors'], static fn( $c ) => ! empty( $c['hex'] ) )
-		);
-		return implode( ', ', array_filter( $swatches ) );
+		$existing = trim( (string) ( $payload['system_prompt'] ?? '' ) );
+		$payload['system_prompt'] = $existing ? $rules . $existing : trim( $rules );
+		return $payload;
 	}
 
 	/**
@@ -144,16 +281,33 @@ class Brand {
 	}
 
 	private static function has_any( array $brand ): bool {
-		foreach ( [ 'name', 'tagline', 'audience', 'voice', 'cta' ] as $k ) {
+		foreach ( [ 'name', 'tagline', 'audience', 'voice', 'cta', 'logo_url' ] as $k ) {
 			if ( ! empty( $brand[ $k ] ) ) {
 				return true;
 			}
 		}
-		foreach ( [ 'tone_presets', 'favor_words', 'avoid_words' ] as $k ) {
+		foreach ( [ 'tone_presets', 'favor_words', 'avoid_words', 'colors' ] as $k ) {
 			if ( ! empty( $brand[ $k ] ) && is_array( $brand[ $k ] ) ) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	private static function normalize_color_hex( string $value ): string {
+		$value = trim( $value );
+		if ( '' === $value ) {
+			return '';
+		}
+		if ( '#' !== $value[0] ) {
+			$value = '#' . $value;
+		}
+		if ( ! preg_match( '/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $value, $matches ) ) {
+			return '';
+		}
+		if ( 3 === strlen( $matches[1] ) ) {
+			return '#' . strtoupper( $matches[1][0] . $matches[1][0] . $matches[1][1] . $matches[1][1] . $matches[1][2] . $matches[1][2] );
+		}
+		return '#' . strtoupper( $matches[1] );
 	}
 }

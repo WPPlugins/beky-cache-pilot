@@ -1,6 +1,9 @@
 <?php
 /**
- * Admin shell — top-level Beky menu with platform sections and feature plugins.
+ * Admin shell.
+ *
+ * Top-level WP menu "Beky" with one submenu entry per platform
+ * section and one per registered feature plugin.
  *
  * @package Beky_Platform
  */
@@ -16,9 +19,13 @@ if ( class_exists( 'Beky\Platform\Admin' ) ) {
 class Admin {
 
 	public const SLUG = 'beky';
-	// Platform menu pages require manage_options. Destructive license operations
-	// are additionally enforced in the REST layer.
-	private const CAP       = 'manage_options';
+	// All Beky menu pages are accessible to anyone who can edit
+	// posts (editors, authors, contributors). The destructive license
+	// operations — deactivate, release-other — still require
+	// `manage_options` and are gated in the REST layer, not by hiding
+	// menu items. Non-admin users see the same menu as admins but the
+	// Licenses tab renders a simplified view (see section-licenses.php).
+	private const CAP       = 'edit_posts';
 	private const ADMIN_CAP = 'manage_options';
 
 	/** Platform-built-in sections (account-wide, no plugin slug). */
@@ -36,6 +43,7 @@ class Admin {
 	}
 
 	public function register(): void {
+		// 301-redirect bookmarked pre-rebrand orthoplex admin pages to beky.
 		add_action( 'admin_init', [ $this, 'legacy_slug_redirect' ], 1 );
 		add_action( 'admin_menu', [ $this, 'register_menu' ], 9 );
 		// Run after every other plugin's admin_menu (default priority 10),
@@ -44,17 +52,28 @@ class Admin {
 		add_action( 'admin_menu', [ $this, 'finalize_submenu' ], 99 );
 		add_action( 'admin_enqueue_scripts', [ $this, 'enqueue' ] );
 		add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_global' ] );
-		add_action( 'admin_head', [ $this, 'print_admin_menu_icon_safety_css' ], 99 );
-		add_action( 'admin_notices', [ $this, 'notices' ] );
+		// Guideline 11: platform banners are rendered from render_page()
+		// via render_notices() — never registered on the global WP notice
+		// hook — so they cannot appear on core or third-party screens.
 	}
 
 	/**
-	 * 301 redirect pre-Beky admin page slugs to the current `beky*` slugs.
+	 * Redirect legacy orthoplex* admin page slugs to their beky* equivalents.
 	 */
 	public function legacy_slug_redirect(): void {
 		Legacy_Bridge::maybe_redirect_legacy_admin_page();
 	}
 
+	/**
+	 * Build the WP admin sidebar:
+	 *
+	 *   Beky (top-level)
+	 *     └─ Dashboard
+	 *     └─ Licenses (when a licensed plugin is installed)
+	 *     └─ Billing
+	 *     └─ [Feature plugin]   ×N — each its own page
+	 *     └─ Logs
+	 */
 	public function register_menu(): void {
 		add_menu_page(
 			__( 'Beky', 'beky-cache-pilot' ),
@@ -111,7 +130,7 @@ class Admin {
 	 * WP admin submenu label — icons render via admin-menu.css ::before rules.
 	 */
 	private function feature_submenu_label( Feature $feature ): string {
-		return $feature->menu_label ?: $feature->name;
+		return Feature::resolve_label( $feature->menu_label ) ?: $feature->name;
 	}
 
 	/**
@@ -223,20 +242,12 @@ class Admin {
 	 * non-Beky screen.
 	 */
 	public function enqueue_global(): void {
-		$menu_css_path = BEKY_PLATFORM_DIR . 'assets/css/admin-menu.css';
-		$menu_css_ver  = BEKY_PLATFORM_VERSION;
-		if ( is_readable( $menu_css_path ) ) {
-			$menu_css_ver .= '.' . (string) filemtime( $menu_css_path );
-		}
-
 		wp_enqueue_style(
 			'beky-platform-admin-menu',
 			BEKY_PLATFORM_URL . 'assets/css/admin-menu.css',
 			[],
-			$menu_css_ver
+			BEKY_PLATFORM_VERSION
 		);
-
-		wp_add_inline_style( 'beky-platform-admin-menu', $this->admin_menu_icon_safety_css() );
 
 		$icon_css = '';
 		foreach ( $this->platform->registry->all() as $feature ) {
@@ -265,10 +276,12 @@ class Admin {
 	}
 
 	public function enqueue( string $hook ): void {
-		// Beky admin screens use `toplevel_page_beky` or `beky_page_beky-*` hook suffixes.
-		// Also match feature-plugin screens (e.g. cache-pilot) via screen id when the hook
-		// suffix differs on some hosts.
-		if ( false === strpos( $hook, self::SLUG ) && ! $this->is_platform_admin_screen() ) {
+		// All Beky hook names start with `toplevel_page_beky` or
+		// `beky_page_beky-foo` (the WP admin page slug is
+		// retained for backward compatibility with bookmarked URLs and
+		// existing redirect rules — see SLUG constant). The shared
+		// substring is `beky`.
+		if ( false === strpos( $hook, self::SLUG ) ) {
 			return;
 		}
 		wp_enqueue_style(
@@ -277,33 +290,9 @@ class Admin {
 			[],
 			BEKY_PLATFORM_VERSION . '.' . (string) filemtime( BEKY_PLATFORM_DIR . 'assets/css/admin.css' )
 		);
-		wp_enqueue_style(
-			'beky-platform-admin-layout',
-			BEKY_PLATFORM_URL . 'assets/css/admin-layout.css',
-			[ 'beky-platform-admin' ],
-			BEKY_PLATFORM_VERSION . '.' . (string) filemtime( BEKY_PLATFORM_DIR . 'assets/css/admin-layout.css' )
-		);
-		wp_enqueue_style(
-			'beky-platform-admin-dashboard',
-			BEKY_PLATFORM_URL . 'assets/css/admin-dashboard.css',
-			[ 'beky-platform-admin' ],
-			BEKY_PLATFORM_VERSION . '.' . (string) filemtime( BEKY_PLATFORM_DIR . 'assets/css/admin-dashboard.css' )
-		);
-		wp_enqueue_style(
-			'beky-platform-admin-audit',
-			BEKY_PLATFORM_URL . 'assets/css/admin-audit.css',
-			[ 'beky-platform-admin' ],
-			BEKY_PLATFORM_VERSION . '.' . (string) filemtime( BEKY_PLATFORM_DIR . 'assets/css/admin-audit.css' )
-		);
-		wp_enqueue_script(
-			'beky-platform-admin',
-			BEKY_PLATFORM_URL . 'assets/js/admin.js',
-			[ 'wp-i18n' ],
-			BEKY_PLATFORM_VERSION,
-			true
-		);
+		wp_register_script( 'beky-platform-config', false, [], BEKY_PLATFORM_VERSION, true );
 		wp_localize_script(
-			'beky-platform-admin',
+			'beky-platform-config',
 			'BekyPlatform',
 			[
 				'restUrl'   => esc_url_raw( rest_url( 'beky/v1/' ) ),
@@ -313,54 +302,134 @@ class Admin {
 				'siteId'    => Platform::site_id(),
 				'plugins'   => $this->plugins_summary(),
 				'i18n'      => [
-					'credits'             => __( 'credits', 'beky-cache-pilot' ),
+					'credits'             => __( 'credits used', 'beky-cache-pilot' ),
+					/* translators: 1: credits remaining for this site, 2: this site's credit limit. */
+					'creditsLeft'         => __( '%1$s of %2$s credits left', 'beky-cache-pilot' ),
+					'requestFailed'       => __( 'Request failed', 'beky-cache-pilot' ),
+					'seatExhausted'       => __( 'This site has used its credit allocation for this period. Ask your account owner to raise it.', 'beky-cache-pilot' ),
+					'poolExhausted'       => __( 'This plan is out of credits for this period.', 'beky-cache-pilot' ),
 					'saved'               => __( 'Saved', 'beky-cache-pilot' ),
 					'saveFailed'          => __( 'Could not save', 'beky-cache-pilot' ),
 					'activating'          => __( 'Activating…', 'beky-cache-pilot' ),
 					'releasing'           => __( 'Releasing…', 'beky-cache-pilot' ),
 					'confirmRelease'      => __( 'Release this site? It will lose access to AI features and updates until reactivated.', 'beky-cache-pilot' ),
 					'confirmReleaseOther' => __( 'Force-release this seat from the other site? This is audit-logged.', 'beky-cache-pilot' ),
-					'confirmReleaseLicense' => __( 'Release this LICENSE entirely? This invalidates the license for every site bound to it. The action is permanent — reactivation requires a new license key.', 'beky-cache-pilot' ),
+					'confirmReleaseLicense' => __( 'Release this LICENSE entirely? This invalidates the license for every site bound to it. Afterwards this site keeps a read-only usage record that you can remove to enter a new license key.', 'beky-cache-pilot' ),
 					'releasingLicense'      => __( 'Releasing…', 'beky-cache-pilot' ),
+					'confirmRemoveLicense'  => __( 'Remove this released license record? This clears the local entry so you can enter a new license key.', 'beky-cache-pilot' ),
+					'removing'              => __( 'Removing…', 'beky-cache-pilot' ),
 				],
 			]
 		);
+		wp_add_inline_script(
+			'beky-platform-config',
+			'window.OrthoplexPlatform = Object.assign( {}, window.BekyPlatform || {}, {
+				restUrl: ( window.BekyPlatform && window.BekyPlatform.restUrl ) ? window.BekyPlatform.restUrl.replace( "/beky/v1/", "/orthoplex/v1/" ) : ""
+			} );'
+		);
+		wp_enqueue_script( 'beky-platform-config' );
+
+		wp_enqueue_script(
+			'beky-platform-admin',
+			BEKY_PLATFORM_URL . 'assets/js/admin.js',
+			[ 'wp-i18n', 'beky-platform-config' ],
+			BEKY_PLATFORM_VERSION,
+			true
+		);
 	}
 
-	public function notices(): void {
-		if ( ! $this->is_platform_admin_screen() ) {
+	/**
+	 * Platform banners, rendered from inside our own page.
+	 *
+	 * Guideline 11: not registered on the global WP notice hook.
+	 * render_page() is the callback for every screen this platform owns
+	 * (top-level menu, each platform submenu, every feature plugin page —
+	 * see register_menu()), so calling this from there reaches exactly
+	 * those screens and nowhere else. Both banners below remain
+	 * dismissible and persist dismissal per user.
+	 */
+	private function render_notices(): void {
+		Multisite::maybe_show_subsite_notice();
+		self::maybe_show_activation_notice( $this->platform );
+	}
+
+	/**
+	 * One-time "Beky Platform is active" welcome banner.
+	 *
+	 * Only ever eligible to show inside the 60-second window set by
+	 * Activator::activate() (set_transient( 'beky_platform_just_activated', 1, 60 )),
+	 * and — like Multisite::maybe_show_subsite_notice() below — dismissal
+	 * is persisted per-user via update_user_meta() so a click never
+	 * resurfaces it for that admin again, even if another admin re-triggers
+	 * the transient by reactivating the plugin later. WordPress core's own
+	 * `is-dismissible` class only hides the notice in the current page's
+	 * DOM (no server-side memory of the click), so the actual persistence
+	 * is the nonce-verified "Dismiss" link below, exactly mirroring the
+	 * subsite notice's existing pattern.
+	 */
+	private static function maybe_show_activation_notice( Platform $platform ): void {
+		if ( ! get_transient( 'beky_platform_just_activated' ) ) {
 			return;
 		}
 
-		Multisite::maybe_show_subsite_notice();
-
-		if ( get_transient( 'beky_platform_just_activated' ) ) {
-			delete_transient( 'beky_platform_just_activated' );
-			$url  = admin_url( 'admin.php?page=' . self::SLUG );
-			$text = $this->platform->licenses_ui_visible()
-				? __( 'Beky Platform is active. Add licenses for any installed plugins to unlock features and updates.', 'beky-cache-pilot' )
-				: __( 'Beky Platform is active. Open Beky to manage your installed plugins.', 'beky-cache-pilot' );
-			printf(
-				'<div class="notice notice-info is-dismissible"><p>%s <a href="%s">%s</a></p></div>',
-				esc_html( $text ),
-				esc_url( $url ),
-				esc_html__( 'Open Beky', 'beky-cache-pilot' )
-			);
+		$user_id = get_current_user_id();
+		if ( $user_id && get_user_meta( $user_id, 'beky_dismiss_activation_notice', true ) ) {
+			return;
 		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified immediately below when present.
+		if (
+			$user_id
+			&& isset( $_GET['beky_dismiss_activation_notice'], $_GET['_wpnonce'] )
+			&& wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ), 'beky_dismiss_activation_notice' )
+		) {
+			update_user_meta( $user_id, 'beky_dismiss_activation_notice', '1' );
+			return;
+		}
+
+		$url  = admin_url( 'admin.php?page=' . self::SLUG );
+		$text = $platform->licenses_ui_visible()
+			? __( 'Beky Platform is active. Add licenses for any installed plugins to unlock features and updates.', 'beky-cache-pilot' )
+			: __( 'Beky Platform is active. Open Beky to manage your installed plugins.', 'beky-cache-pilot' );
+		$dismiss_url = wp_nonce_url(
+			add_query_arg( 'beky_dismiss_activation_notice', '1' ),
+			'beky_dismiss_activation_notice'
+		);
+		printf(
+			'<div class="notice notice-info is-dismissible"><p>%s <a href="%s">%s</a> &middot; <a href="%s">%s</a></p></div>',
+			esc_html( $text ),
+			esc_url( $url ),
+			esc_html__( 'Open Beky', 'beky-cache-pilot' ),
+			esc_url( $dismiss_url ),
+			esc_html__( 'Dismiss', 'beky-cache-pilot' )
+		);
 	}
 
 	/**
 	 * Resolve the active platform section / feature plugin from the
 	 * current URL and hand off to the layout view.
 	 *
-	 * Supports dedicated page slugs (`beky-licenses`) and legacy `&section=` query args.
+	 * Supports both the new dedicated page slugs (`beky-licenses`)
+	 * and the legacy `?page=beky&section=licenses` query string.
 	 */
 	public function render_page(): void {
 		if ( ! current_user_can( self::CAP ) ) {
 			return;
 		}
 
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Admin menu routing only; no state change.
+		// Handoff from the storefront's "Connect to WordPress" button: the
+		// user arrives at admin.php?page=beky&beky_install=<jwt>
+		// &beky_plugin=<slug>. Only users who can install plugins are
+		// allowed to complete the install — admins / Editor+install_plugins
+		// caps. End users without that cap just see the dashboard.
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only admin routing; install JWT is verified server-side.
+		$install_token  = isset( $_GET['beky_install'] ) ? sanitize_text_field( wp_unslash( $_GET['beky_install'] ) ) : '';
+		$install_plugin = isset( $_GET['beky_plugin'] ) ? sanitize_key( wp_unslash( $_GET['beky_plugin'] ) ) : '';
+		if ( '' !== $install_token && '' !== $install_plugin && current_user_can( 'install_plugins' ) ) {
+			$this->handle_install( $install_token, $install_plugin );
+			return;
+		}
+
 		$page          = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : self::SLUG;
 		$section_query = isset( $_GET['section'] ) ? sanitize_key( wp_unslash( $_GET['section'] ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
@@ -399,7 +468,7 @@ class Admin {
 				$section = 'dashboard';
 			}
 		} else {
-			$candidate = substr( $page, strlen( self::SLUG ) + 1 );
+			$candidate = substr( $page, strlen( self::SLUG ) + 1 ); // strip "beky-"
 
 			if ( array_key_exists( $candidate, $visible ) ) {
 				$section = $candidate;
@@ -421,6 +490,7 @@ class Admin {
 		$current_feature = $plugin_slug ? $this->platform->registry->get( $plugin_slug ) : null;
 		$sidebar         = $current_feature ? $this->build_feature_sidebar( $current_feature ) : [];
 		Credits_Sync::sync_all_active();
+		$this->render_notices();
 		include BEKY_PLATFORM_DIR . 'admin/views/layout.php';
 	}
 
@@ -436,7 +506,7 @@ class Admin {
 				'type'  => 'feature',
 				'slug'  => $feature->slug,
 				'key'   => $key,
-				'label' => $cfg['label'] ?? ucfirst( $key ),
+				'label' => Feature::resolve_label( $cfg['label'] ?? ucfirst( $key ) ),
 				'href'  => self::section_url_feature( $feature->slug, $key ),
 			];
 		}
@@ -531,121 +601,35 @@ class Admin {
 	}
 
 	/**
-	 * True when the current admin screen belongs to the Beky platform menu.
+	 * Storefront one-click install is disabled for WordPress.org compliance
+	 * (plugins must not install/update other plugins from third-party servers).
+	 * Users should install Beky plugins from the WordPress Plugin Directory
+	 * or upload a ZIP via Plugins → Add New.
 	 */
-	private function is_platform_admin_screen(): bool {
-		if ( ! function_exists( 'get_current_screen' ) ) {
-			return false;
-		}
-
-		$screen = get_current_screen();
-		if ( ! $screen || ! isset( $screen->id ) ) {
-			return false;
-		}
-
-		$id = (string) $screen->id;
-
-		return false !== strpos( $id, self::SLUG )
-			|| false !== strpos( $id, 'beky-cachepilot' )
-			|| false !== strpos( $id, 'cache-pilot' );
+	private function handle_install( string $token, string $plugin_slug ): void {
+		unset( $token, $plugin_slug );
+		echo '<div class="wrap"><h1>' . esc_html__( 'Beky — Install', 'beky-cache-pilot' ) . '</h1>';
+		echo '<div class="notice notice-info"><p>'
+			. esc_html__( 'Remote plugin install is not available. Install Beky plugins from the WordPress Plugin Directory or upload a ZIP via Plugins → Add New.', 'beky-cache-pilot' )
+			. '</p></div>';
+		printf(
+			'<p><a class="button" href="%s">%s</a> <a class="button" href="%s">%s</a></p></div>',
+			esc_url( admin_url( 'plugin-install.php' ) ),
+			esc_html__( 'Add plugins', 'beky-cache-pilot' ),
+			esc_url( admin_url( 'admin.php?page=' . self::SLUG ) ),
+			esc_html__( 'Back to Beky', 'beky-cache-pilot' )
+		);
 	}
 
 	/**
 	 * Beky robot mascot for the WP admin sidebar menu.
 	 *
 	 * Full-colour PNG is rendered via CSS background-image in admin-menu.css
-	 * (background-image side-steps WP's dashicon recolour filter). Inline
-	 * safety CSS caps the emitted <img> so oversized PNGs cannot cover the
-	 * sidebar when a stylesheet fails to load.
+	 * (background-image side-steps WP's dashicon recolour filter). The URL
+	 * here satisfies add_menu_page's icon slot; admin-menu.css hides the
+	 * emitted <img> and paints the transparent mascot instead.
 	 */
 	private function menu_icon(): string {
-		return self::main_logo_url();
-	}
-
-	/**
-	 * Beky robot mascot URL for menu icons, breadcrumbs, and similar UI.
-	 */
-	public static function main_logo_url(): string {
-		$png = BEKY_PLATFORM_DIR . 'assets/img/Beky-main-logo.png';
-		if ( is_readable( $png ) ) {
-			return BEKY_PLATFORM_URL . 'assets/img/Beky-main-logo.png';
-		}
-
-		$svg = BEKY_PLATFORM_DIR . 'assets/img/Beky-main-logo.svg';
-		if ( is_readable( $svg ) ) {
-			return BEKY_PLATFORM_URL . 'assets/img/Beky-main-logo.svg';
-		}
-
-		return 'data:image/svg+xml;base64,' . base64_encode(
-			'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">'
-			. '<ellipse cx="10" cy="11.2" rx="7.6" ry="7.1" fill="#9DB4E0"/>'
-			. '<circle cx="3.1" cy="10.8" r="2.1" fill="#9DB4E0"/>'
-			. '<circle cx="16.9" cy="10.8" r="2.1" fill="#9DB4E0"/>'
-			. '<path fill="#F5B8CC" d="M5.2 8.4c0-2.2 2.1-3.8 4.8-3.8s4.8 1.6 4.8 3.8c0 2.1-1.8 3.5-4.2 3.6l-.6 1.5-.9-1.5c-2.2-.2-3.9-1.6-3.9-3.6z"/>'
-			. '<ellipse cx="8.1" cy="8.5" rx="0.75" ry="1.15" fill="#1A1A1A"/>'
-			. '<ellipse cx="11.9" cy="8.5" rx="0.75" ry="1.15" fill="#1A1A1A"/>'
-			. '<path stroke="#9DB4E0" stroke-width="1.1" stroke-linecap="round" d="M10 4.2V1.6"/>'
-			. '<circle cx="10" cy="1.1" r="1.05" fill="#9DB4E0"/>'
-			. '</svg>'
-		);
-	}
-
-	/** Cache Pilot submenu icon (PNG preferred). */
-	public static function cache_pilot_logo_url(): string {
-		$png = BEKY_PLATFORM_DIR . 'assets/img/Beky-Cache-Pilot-Logo.png';
-		if ( is_readable( $png ) ) {
-			return BEKY_PLATFORM_URL . 'assets/img/Beky-Cache-Pilot-Logo.png';
-		}
-
-		$svg = BEKY_PLATFORM_DIR . 'assets/img/Beky-Cache-Pilot-Logo.svg';
-		if ( is_readable( $svg ) ) {
-			return BEKY_PLATFORM_URL . 'assets/img/Beky-Cache-Pilot-Logo.svg';
-		}
-
-		return self::main_logo_url();
-	}
-
-	/**
-	 * Critical admin-menu icon rules inlined so a missing/broken stylesheet
-	 * cannot leave a 500×500 PNG covering the whole sidebar.
-	 */
-	private function admin_menu_icon_safety_css(): string {
-		$main_logo   = esc_url( self::main_logo_url() );
-		$pilot_logo  = esc_url( self::cache_pilot_logo_url() );
-
-		return '#adminmenu #toplevel_page_beky .wp-menu-image{'
-			. 'overflow:hidden;'
-			. 'width:36px;'
-			. 'height:34px;'
-			. 'background-image:url("' . $main_logo . '")!important;'
-			. 'background-repeat:no-repeat!important;'
-			. 'background-position:center!important;'
-			. 'background-size:22px 22px!important;'
-			. 'background-color:transparent!important;'
-			. 'filter:none!important;'
-			. '}'
-			. '#adminmenu #toplevel_page_beky .wp-menu-image>img,'
-			. '#adminmenu #toplevel_page_beky .wp-menu-image img{'
-			. 'opacity:0!important;'
-			. 'width:20px!important;'
-			. 'height:20px!important;'
-			. 'max-width:20px!important;'
-			. 'max-height:20px!important;'
-			. 'object-fit:contain!important;'
-			. '}'
-			. '#adminmenu #toplevel_page_beky:hover .wp-menu-image,'
-			. '#adminmenu #toplevel_page_beky.wp-has-current-submenu .wp-menu-image,'
-			. '#adminmenu #toplevel_page_beky.current .wp-menu-image{'
-			. 'background-image:url("' . $main_logo . '")!important;'
-			. 'filter:brightness(1.08)!important;'
-			. '}'
-			. '#adminmenu li.beky-feature-plugin-item--cache-pilot>a::before{'
-			. 'background:url("' . $pilot_logo . '") center/contain no-repeat!important;'
-			. '}';
-	}
-
-	/** Same safety rules as {@see admin_menu_icon_safety_css()} for every admin screen. */
-	public function print_admin_menu_icon_safety_css(): void {
-		echo '<style id="beky-platform-admin-menu-safety">' . $this->admin_menu_icon_safety_css() . '</style>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped URLs in admin_menu_icon_safety_css().
+		return BEKY_PLATFORM_URL . 'assets/img/Beky-main-logo.png';
 	}
 }

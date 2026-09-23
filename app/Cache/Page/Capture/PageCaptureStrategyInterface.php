@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Cache\Page\Capture;
 
+defined( 'ABSPATH' ) || exit;
+
 interface PageCaptureStrategyInterface
 {
     public function getId(): string;

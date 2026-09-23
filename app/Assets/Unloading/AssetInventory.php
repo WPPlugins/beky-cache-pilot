@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Assets\Unloading;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Collects registered WordPress style/script handles for the admin UI.
  */

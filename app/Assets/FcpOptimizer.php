@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Assets;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Improves FCP and Speed Index by preloading critical CSS, deferring non-critical stylesheets,
  * optimizing font requests, and deferring non-essential head scripts.
@@ -40,17 +42,17 @@ final class FcpOptimizer
         if ( apply_filters( 'beky_cachepilot_preserve_elementor_dynamic_css', false ) ) {
             $html = $this->optimizeGoogleFonts( $html );
             $html = $this->injectStylePreloads( $html );
+            // Still move non-critical allowlisted sheets off the critical path (dashicons, blocks, …).
+            $html = $this->deferNonCriticalStylesheets( $html );
+            $html = $this->deferNonCriticalHeadScripts( $html );
 
             return (string) apply_filters( 'beky_cachepilot_fcp_optimized_html', $html );
         }
 
         $html = $this->optimizeGoogleFonts( $html );
         $html = $this->injectStylePreloads( $html );
-
-        if ( ! $this->settings->isSafeMode() || (bool) apply_filters( 'beky_cachepilot_fcp_defer_css_in_safe_mode', false ) ) {
-            $html = $this->deferNonCriticalStylesheets( $html );
-        }
-
+        // Allowlisted non-critical CSS is safe to defer even in safe mode (never touches Elementor/theme CSS).
+        $html = $this->deferNonCriticalStylesheets( $html );
         $html = $this->deferNonCriticalHeadScripts( $html );
 
         return (string) apply_filters( 'beky_cachepilot_fcp_optimized_html', $html );
@@ -64,7 +66,9 @@ final class FcpOptimizer
     private function optimizeGoogleFonts( string $html ): string
     {
         return (string) preg_replace_callback(
-            '/<link\b([^>]*href=["\']([^"\']*fonts\.googleapis\.com[^"\']*)["\'][^>]*)>/i',
+            // Stylesheet links only: a preconnect/dns-prefetch hint to
+            // https://fonts.googleapis.com must not be turned into a font request.
+            '/<link\b(?=[^>]*\brel\s*=\s*["\']stylesheet["\'])([^>]*href=["\']([^"\']*fonts\.googleapis\.com[^"\']*)["\'][^>]*)>/i',
             function ( array $m ) {
                 $attrs = $m[1];
                 $href = $m[2];
@@ -265,6 +269,7 @@ final class FcpOptimizer
             'elementor-frontend',
             'elementor-global',
             'elementor-icons',
+            'elementor-common',
             '/themes/',
             'style.css',
             'woocommerce-layout',
@@ -289,6 +294,7 @@ final class FcpOptimizer
             'animate',
             'animation',
             'font-awesome',
+            'fontawesome',
             'gform',
             'contact-form-7',
             'mailchimp',
@@ -296,12 +302,39 @@ final class FcpOptimizer
             'wp-block-library',
             'classic-theme-styles',
             'global-styles',
+            'wp-emoji',
+            'mediaelement',
+            'wp-mediaelement',
+            'duplicate-post',
+            'admin-bar',
+            'photoswipe',
+            'e-animations',
+            'elementor-animations',
+            'swiper',
+            'e-swiper',
+            'share-buttons',
+            'flatpickr',
+            'select2',
+            'jquery-ui',
         ];
 
         foreach ( $defer as $needle ) {
             if ( false !== strpos( $lower, $needle ) ) {
+                // Core Elementor frontend/post CSS must stay render-blocking; optional widget CSS may defer.
+                if ( false !== strpos( $lower, 'elementor' )
+                    && false === strpos( $lower, 'animation' )
+                    && false === strpos( $lower, 'swiper' )
+                    && false === strpos( $lower, 'gallery' )
+                    && false === strpos( $lower, 'photoswipe' ) ) {
+                    continue;
+                }
                 return true;
             }
+        }
+
+        // Common plugin UI CSS that is rarely needed for LCP paint.
+        if ( preg_match( '/(?:popup|modal|lightbox|fancybox|swiper|slick|owl-carousel|instagram|social[-_]?share)/i', $lower ) ) {
+            return true;
         }
 
         return (bool) apply_filters( 'beky_cachepilot_fcp_defer_stylesheet', false, $href );
@@ -333,6 +366,12 @@ final class FcpOptimizer
             'connect.facebook',
             'hotjar',
             'clarity.ms',
+            'sharethis',
+            'addtoany',
+            'platform.twitter',
+            'connect.facebook.net',
+            'instagram.com/embed',
+            'linkedin.com/embed',
         ];
 
         foreach ( $defer as $needle ) {

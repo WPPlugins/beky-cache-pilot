@@ -135,10 +135,10 @@ class Onboarding {
 	}
 
 	public static function dismiss(): void {
-		Multisite::update_migrated_option( 'beky_onboarding_dismissed', 1 );
+		update_option( 'beky_onboarding_dismissed', 1, false );
 	}
 
 	public static function is_dismissed(): bool {
-		return (bool) Multisite::get_migrated_option( 'beky_onboarding_dismissed', 0 );
+		return (bool) get_option( 'beky_onboarding_dismissed', 0 );
 	}
 }

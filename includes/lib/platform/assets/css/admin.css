@@ -49,7 +49,13 @@
 	--oab-font:         'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 	--oab-font-display: 'Merriweather', Georgia, serif;
 
-	margin: -10px -20px 0 -22px;
+	/*
+	 * Full-bleed into #wpcontent: pull past WP's side padding. Keep the
+	 * bleed symmetric and clamp overflow on wrappers (see #wpbody-content
+	 * rule in AI Blog admin.css + .oab-shell) so it never creates a page
+	 * horizontal scrollbar.
+	 */
+	margin: -10px -20px 0;
 	padding: 28px 36px 80px;
 	background: var(--oab-bg);
 	min-height: calc(100vh - 32px);
@@ -57,6 +63,8 @@
 	font-family: var(--oab-font);
 	font-size: 14px;
 	line-height: 1.55;
+	max-width: none;
+	box-sizing: border-box;
 }
 
 .oab *,
@@ -260,6 +268,9 @@
 .oab-shell {
 	display: block;
 	width: 100%;
+	min-width: 0;
+	max-width: 100%;
+	overflow-x: hidden;
 }
 .oab-shell--solo { display: block; }
 
@@ -1128,6 +1139,19 @@
 	display: flex; justify-content: flex-end; gap: 10px;
 	background: var(--oab-card-muted);
 }
+.oab-modal-mask .oab-modal-foot .oab-btn-primary {
+	background: #2271b1 !important;
+	border-color: #2271b1 !important;
+	color: #fff !important;
+	box-shadow: none !important;
+}
+.oab-modal-mask .oab-modal-foot .oab-btn-primary:hover,
+.oab-modal-mask .oab-modal-foot .oab-btn-primary:focus {
+	background: #135e96 !important;
+	border-color: #135e96 !important;
+	color: #fff !important;
+	box-shadow: none !important;
+}
 .oab-modal-close    { background: transparent; border: 0; cursor: pointer; font-size: 20px; color: var(--oab-text-muted); }
 .oab-modal-body .oab-edit-title {
 	width: 100%; height: 44px; padding: 0 12px;
@@ -1197,19 +1221,299 @@
 	color: #4f46e5;
 }
 
-/* Hard-size platform mascots — some staging stacks override global img rules. */
-.oab .oab-brand-headline .oab-wordmark__icon {
-	width: 36px !important;
-	height: 36px !important;
-	max-width: 36px !important;
-	max-height: 36px !important;
-	object-fit: contain;
+/* --- moved from inline <style> (layout breadcrumb) --- */
+/*
+ * Breadcrumb header polish — scoped under .oab so it cannot leak into
+ * the rest of wp-admin. The persistent topbar now ends in a thin
+ * dividing line (#E5E7EB) so the breadcrumb navigation area is
+ * visually distinct from the page content below it.
+ *
+ * Color tokens used here mirror the platform's design palette:
+ *   purple  #4F46E5 — root "Beky" / interactive
+ *   dark    #1E1B4B — current page label
+ *   muted   #6B7280 — single-line description
+ *   border  #E5E7EB — divider line + separator chevron at lower opacity
+ */
+
+/* Divider — sits at the bottom of the topbar across the full width.
+ * Padding-bottom gives the breadcrumb a little air before the line; the
+ * existing 28px margin-bottom on .oab-topbar keeps the line clear of the
+ * first card / tabnav. */
+.oab .oab-topbar {
+	border-bottom: 1px solid #E5E7EB;
+	padding-bottom: 14px;
+	align-items: flex-end;
 }
 
-.oab .oab-breadcrumb__mascot {
-	width: 18px !important;
-	height: 18px !important;
-	max-width: 18px !important;
-	max-height: 18px !important;
-	object-fit: contain;
+/* The brand-meta column now holds only the breadcrumb (the description
+ * moved up onto the info-icon tooltip in the headline row above), so
+ * the gap is just a couple px between wordmark line and breadcrumb. */
+.oab .oab-topbar .oab-brand-meta {
+	gap: 0;
+	margin-top: 4px;
 }
+
+/* Headline row — big purple page-title wordmark + small (i) info icon
+ * sitting flush to its right. The icon is vertically anchored near the
+ * top of the wordmark line (the wordmark has line-height 0.9 so its
+ * cap-height visual top sits close to the row top) so it reads as a
+ * sibling of the title, not as a label hanging off it. */
+.oab .oab-brand-headline {
+	display: inline-flex;
+	align-items: flex-start;
+	gap: 8px;
+}
+.oab .oab-brand-headline .oab-wordmark__icon {
+	width: 36px;
+	height: 36px;
+	object-fit: contain;
+	flex-shrink: 0;
+	display: block;
+	margin-top: 2px;
+}
+
+/* Hover-only info icon — small circular purple chip with an italic "i"
+ * inside; description text appears as a tooltip on hover / keyboard
+ * focus. Pure CSS, no JS, no listener wiring. Uses the user-specified
+ * #4F46E5 / #1E1B4B / #6B7280 / #E5E7EB tokens.
+ *
+ * The selector is scoped under .oab .oab-brand-headline so this hover
+ * variant does not bleed into the existing click-toggle .oab-info-icon
+ * pattern used elsewhere (e.g. Topic Pool). */
+.oab .oab-brand-headline .oab-info-icon--hover {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	background: #4F46E5;
+	color: #fff;
+	font-family: ui-serif, Georgia, 'Times New Roman', serif;
+	font-style: italic;
+	font-weight: 700;
+	font-size: 10px;
+	line-height: 1;
+	cursor: help;
+	position: relative;
+	user-select: none;
+	margin-top: 6px;
+	box-shadow: 0 1px 3px rgba(79, 70, 229, 0.35);
+	transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+.oab .oab-brand-headline .oab-info-icon--hover:hover,
+.oab .oab-brand-headline .oab-info-icon--hover:focus-visible {
+	background: #4338CA;
+	outline: none;
+	box-shadow: 0 2px 6px rgba(79, 70, 229, 0.45);
+}
+/* Tooltip chevron */
+.oab .oab-brand-headline .oab-info-icon--hover::before {
+	content: "";
+	position: absolute;
+	top: calc(100% + 2px);
+	left: 50%;
+	transform: translateX(-50%);
+	border: 6px solid transparent;
+	border-bottom-color: #1E1B4B;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.15s ease;
+	z-index: 51;
+}
+/* Tooltip body — reads `data-tooltip` for content; text styling reset
+ * because the icon itself uses italic-serif and we want plain sans-serif
+ * inside the bubble. */
+.oab .oab-brand-headline .oab-info-icon--hover::after {
+	content: attr(data-tooltip);
+	position: absolute;
+	top: calc(100% + 12px);
+	left: 50%;
+	transform: translateX(-50%) translateY(-4px);
+	min-width: 240px;
+	max-width: 320px;
+	padding: 10px 12px;
+	border-radius: 8px;
+	background: #1E1B4B;
+	color: #fff;
+	font: 400 12px/1.45 var(--oab-font), 'Inter', -apple-system, sans-serif;
+	font-style: normal;
+	text-transform: none;
+	letter-spacing: 0;
+	white-space: normal;
+	text-align: left;
+	box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.15s ease, transform 0.15s ease;
+	z-index: 50;
+}
+.oab .oab-brand-headline .oab-info-icon--hover:hover::before,
+.oab .oab-brand-headline .oab-info-icon--hover:focus-visible::before {
+	opacity: 1;
+}
+.oab .oab-brand-headline .oab-info-icon--hover:hover::after,
+.oab .oab-brand-headline .oab-info-icon--hover:focus-visible::after {
+	opacity: 1;
+	transform: translateX(-50%) translateY(0);
+}
+
+/* Breadcrumb row */
+.oab .oab-breadcrumb {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	font-family: var(--oab-font), 'Inter', -apple-system, sans-serif;
+	font-size: 13px;
+	line-height: 1.4;
+}
+.oab .oab-breadcrumb__root,
+.oab .oab-breadcrumb__link {
+	color: #4F46E5;
+	font-weight: 600;
+	text-decoration: none;
+	transition: color 0.15s ease;
+}
+.oab .oab-breadcrumb__root {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.oab .oab-breadcrumb__mascot {
+	width: 18px;
+	height: 18px;
+	object-fit: contain;
+	flex-shrink: 0;
+	display: block;
+}
+.oab .oab-breadcrumb__root:hover,
+.oab .oab-breadcrumb__link:hover,
+.oab .oab-breadcrumb__root:focus-visible,
+.oab .oab-breadcrumb__link:focus-visible {
+	color: #4338CA;
+	text-decoration: underline;
+}
+.oab .oab-breadcrumb__sep {
+	color: #9CA3AF;
+	font-size: 14px;
+	line-height: 1;
+	user-select: none;
+}
+.oab .oab-breadcrumb__current {
+	color: #1E1B4B;
+	font-weight: 500;
+}
+
+/* --- moved from inline <style> (dashboard KPI) --- */
+.opd-dashboard .opd-kpi-row {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 16px;
+	margin-bottom: 24px;
+}
+.opd-dashboard .opd-kpi-row--1 {
+	grid-template-columns: minmax(0, 1fr);
+}
+.opd-dashboard .opd-kpi {
+	background: var(--oab-card);
+	border: 1px solid var(--oab-border);
+	border-radius: 12px;
+	padding: 16px 18px;
+	position: relative;
+	overflow: hidden;
+}
+.opd-dashboard .opd-kpi::before {
+	content: "";
+	position: absolute;
+	left: 0; top: 0; bottom: 0;
+	width: 3px;
+	background: var(--oab-border-strong);
+	opacity: 0;
+}
+.opd-dashboard .opd-kpi.opd-tone-is-ok::before    { background: var(--oab-success); opacity: 1; }
+.opd-dashboard .opd-kpi.opd-tone-is-warn::before  { background: var(--oab-warn);    opacity: 1; }
+.opd-dashboard .opd-kpi.opd-tone-is-bad::before   { background: var(--oab-danger);  opacity: 1; }
+.opd-dashboard .opd-kpi.opd-tone-is-muted::before { background: var(--oab-border-strong); opacity: .6; }
+.opd-dashboard .opd-kpi .opd-kpi-status {
+	font-family: var(--oab-font), 'Inter', -apple-system, sans-serif;
+	font-size: 22px;
+	font-weight: 700;
+	letter-spacing: -0.01em;
+	line-height: 1.2;
+	margin: 6px 0 4px;
+}
+.opd-dashboard .opd-kpi.opd-tone-is-ok    .opd-kpi-status { color: var(--oab-success); }
+.opd-dashboard .opd-kpi.opd-tone-is-warn  .opd-kpi-status { color: var(--oab-warn); }
+.opd-dashboard .opd-kpi.opd-tone-is-bad   .opd-kpi-status { color: var(--oab-danger); }
+.opd-dashboard .opd-kpi.opd-tone-is-muted .opd-kpi-status { color: var(--oab-text-muted); }
+
+.opd-dashboard .opd-plugin-grid {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 20px;
+	margin-top: 0;
+}
+.opd-dashboard .opd-plugin-card {
+	display: flex;
+	flex-direction: column;
+	flex: 0 1 42%;
+	max-width: 42%;
+	padding: 18px 20px;
+	min-height: 0;
+}
+.opd-dashboard .opd-plugin-card--has-desc {
+	min-height: 0;
+}
+.opd-dashboard .opd-plugin-card__head {
+	flex-shrink: 0;
+}
+.opd-dashboard .opd-plugin-card__head .oab-text-xs {
+	margin-top: 4px;
+}
+.opd-dashboard .opd-plugin-card h2 {
+	font-size: 16px;
+	margin: 0;
+	color: var(--oab-primary);
+}
+.opd-dashboard .opd-plugin-card__desc {
+	margin: 10px 0 0;
+	font-size: 11px;
+	line-height: 1.5;
+	color: var(--oab-text-muted);
+}
+.opd-dashboard .opd-plugin-card .oab-meta-list li {
+	font-size: 13px;
+}
+.opd-dashboard .opd-plugin-card .oab-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 18px;
+	padding-top: 0;
+}
+.opd-dashboard .opd-plugin-card .oab-actions .oab-btn {
+	flex: 1 1 auto;
+	min-width: 0;
+	justify-content: center;
+	text-align: center;
+}
+.opd-dashboard .opd-plugin-card .oab-actions .oab-btn-primary,
+.opd-dashboard .opd-plugin-card .oab-actions .oab-btn-primary:hover,
+.opd-dashboard .opd-plugin-card .oab-actions .oab-btn-primary:focus {
+	color: #fff;
+}
+
+@media (max-width: 720px) {
+	.opd-dashboard .opd-kpi-row {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.opd-dashboard .opd-plugin-card {
+		flex: 1 1 100%;
+		max-width: 100%;
+	}
+}
+
+/* --- moved from inline <style> (audit table) --- */
+.oab-audit-table { display: none; }
+	.oab-audit-filter { width: auto; padding: 0 28px 0 10px; }

@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Assets\Lcp;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Normalized LCP target (img tag and/or background URL).
  *

@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Contracts;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Builder-specific full-page cache rules (bypass editor sessions, honor static documents).
  */

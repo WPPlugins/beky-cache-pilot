@@ -2,6 +2,9 @@
 
 namespace Beky\CachePilot\Cache\Page;
 
+defined( 'ABSPATH' ) || exit;
+
+use Beky\CachePilot\Cache\Asset\AssetCacheManager;
 use Beky\CachePilot\Cache\Page\Capture\PageCaptureState;
 use Beky\CachePilot\Cache\Page\Capture\PageCaptureStrategyInterface;
 use Beky\CachePilot\Cache\Page\Capture\PageCaptureStrategyResolver;
@@ -44,8 +47,14 @@ class CacheManager
 
     private string $pluginBasePath;
 
-    public function __construct( string $pluginBasePath, ?CacheConfig $config = null, ?PageBuilderCachePolicyInterface $builderCachePolicy = null )
-    {
+    private ?AssetCacheManager $assetCacheManager;
+
+    public function __construct(
+        string $pluginBasePath,
+        ?CacheConfig $config = null,
+        ?PageBuilderCachePolicyInterface $builderCachePolicy = null,
+        ?AssetCacheManager $assetCacheManager = null
+    ) {
         $this->pluginBasePath = trailingslashit( wp_normalize_path( $pluginBasePath ) );
         $this->config = $config ?? new CacheConfig();
         $this->bypass = new CacheBypass( $this->config, $builderCachePolicy );
@@ -54,6 +63,7 @@ class CacheManager
         $this->pageCacheDebug = new PageCacheDebug();
         $this->captureStrategyResolver = new PageCaptureStrategyResolver();
         $this->captureState = new PageCaptureState();
+        $this->assetCacheManager = $assetCacheManager;
     }
 
     public function getConfig(): CacheConfig
@@ -339,6 +349,9 @@ class CacheManager
         $isMobile = wp_is_mobile();
         $path = $this->writer->getFilePath( $key, $isMobile );
         $htmlForStorage = CachedHtmlPersonalization::prepareForStorage( $html );
+        if ( null !== $this->assetCacheManager ) {
+            $htmlForStorage = $this->assetCacheManager->processHtmlForStorage( $htmlForStorage );
+        }
         $ok = $this->writer->write( $key, $htmlForStorage, $isMobile );
         $this->pageCacheDebug->setStorageWriteResult( is_string( $path ) ? $path : null, $ok );
 
@@ -360,7 +373,13 @@ class CacheManager
 
     public function purgeAll(): bool
     {
-        return $this->writer->purgeAll();
+        $htmlOk = $this->writer->purgeAll();
+        $assetOk = true;
+        if ( null !== $this->assetCacheManager ) {
+            $assetOk = $this->assetCacheManager->purgeAll();
+        }
+
+        return $htmlOk && $assetOk;
     }
 
     public function purgeUrl( string $url ): void

@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Helpers;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Thin wrapper around WordPress filesystem helpers for cache storage operations.
  */

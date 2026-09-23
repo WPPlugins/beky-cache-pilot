@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\API;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Contracts\RestAuthorizable;
 
 /**

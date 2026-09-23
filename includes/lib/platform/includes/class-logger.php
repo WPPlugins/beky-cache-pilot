@@ -35,13 +35,13 @@ class Logger {
 	}
 
 	public function all(): array {
-		$rows = Multisite::get_migrated_option( self::OPTION, [] );
+		$rows = get_option( self::OPTION, [] );
 		return is_array( $rows ) ? $rows : [];
 	}
 
 	public function clear(): void {
-		Multisite::delete_option( self::OPTION );
-		Multisite::delete_option( Legacy_Bridge::legacy_option_key_for_beky( self::OPTION ) );
+		delete_option( self::OPTION );
+		delete_option( Legacy_Bridge::legacy_option_key_for_beky( self::OPTION ) );
 	}
 
 	private function write( string $level, string $message, array $context ): void {
@@ -55,7 +55,7 @@ class Logger {
 		if ( count( $rows ) > self::MAX_ROWS ) {
 			$rows = array_slice( $rows, -self::MAX_ROWS );
 		}
-		Multisite::update_migrated_option( self::OPTION, $rows );
+		update_option( self::OPTION, $rows, false );
 	}
 
 	private function scrub( array $context ): array {

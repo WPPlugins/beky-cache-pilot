@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Cache;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Core\LegacyBridge;
 
 class TransientCacheManager implements CacheManagerInterface

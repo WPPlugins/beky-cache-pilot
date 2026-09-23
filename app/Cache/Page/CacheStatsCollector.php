@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Cache\Page;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Collects lightweight statistics for the HTML page cache directory.
  */

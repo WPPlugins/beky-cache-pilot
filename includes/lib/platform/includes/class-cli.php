@@ -1,9 +1,6 @@
 <?php
 /**
- * WP-CLI commands for the Beky platform.
- *
- *   wp beky status
- *   wp beky license activate KEY [--plugin=ai-blog]
+ * WP-CLI commands for the Beky platform (`wp beky …`).
  *
  * @package Beky_Platform
  */
@@ -52,7 +49,7 @@ class CLI {
 				'status'    => $state['status']     ?? 'unknown',
 				'plan'      => $state['plan']       ?? '',
 				'seats'     => sprintf( '%d / %d', (int) ( $state['seats_used'] ?? 0 ), (int) ( $state['seats'] ?? 0 ) ),
-				'credits'   => isset( $summary['remaining'] ) ? number_format( $summary['remaining'] ) : '0',
+				'credits'   => isset( $summary['used'] ) ? number_format( $summary['used'] ) : '0',
 			];
 		}
 

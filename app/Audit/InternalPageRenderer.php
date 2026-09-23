@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Audit;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Deprecated internal renderer — audits use HTTP loopback only.
  */

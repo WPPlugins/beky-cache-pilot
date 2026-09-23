@@ -37,16 +37,35 @@ $summary       = [ 'total' => 0, 'remaining' => 0, 'percent_used' => 0 ];
 if ( $feature && $is_active ) {
 	$credits_service = $platform->registry->service( $slug, 'credits' );
 	if ( $credits_service instanceof Credits ) {
-		$summary = $credits_service->summary();
+		// Seat figures — what THIS site may spend, which on a multi-site
+		// licence is a share of the pool rather than all of it.
+		$summary = $credits_service->seat_summary();
 	}
 }
 
-$has_stats     = $is_active && ( $state['plan'] || $state['seats'] || $summary['total'] > 0 || $state['renewal_at'] );
-$pill          = $is_active ? 'is-ok' : 'is-muted';
+// Credits this site consumed while the (now released) license was active.
+// The release() call retains this snapshot so the admin can review usage
+// before removing the read-only record.
+$released_credits_used = 0;
+if ( $is_released ) {
+	$rc                    = is_array( $state['credits'] ?? null ) ? $state['credits'] : [];
+	$released_credits_used = (int) ( $rc['used'] ?? 0 );
+}
+
+$has_stats     = $is_active && ( $state['plan'] || $summary['total'] > 0 || $state['renewal_at'] );
+$pill          = $is_active ? 'is-ok' : ( $is_released ? 'is-muted' : 'is-warn' );
 $display_value = ( $is_active || $is_released ) ? License::mask_key( $key ) : $key;
-$initial       = strtoupper( substr( $p['name'], 0, 1 ) );
+$initial       = strtoupper( substr( (string) $p['name'], 0, 1 ) );
 $tone          = $is_active ? 'is-ok' : ( $is_released ? 'is-muted' : 'is-warn' );
-$logo_url      = Admin::plugin_logo_url( $slug );
+$logo_url      = method_exists( Admin::class, 'plugin_logo_url' ) ? Admin::plugin_logo_url( $slug ) : null;
+
+$marketing_url = (string) ( $p['marketing_url'] ?? '' );
+if ( '' === $marketing_url && method_exists( Admin::class, 'pricing_url' ) ) {
+	$marketing_url = Admin::pricing_url( $slug );
+}
+if ( '' === $marketing_url ) {
+	$marketing_url = 'https://beky.io/plugins/' . rawurlencode( $slug );
+}
 
 $plan_tiles = [];
 if ( $has_stats ) {
@@ -57,19 +76,19 @@ if ( $has_stats ) {
 			'value' => ucfirst( (string) $state['plan'] ),
 		];
 	}
-	if ( $state['seats'] ) {
-		$plan_tiles[] = [
-			'class' => 'opl-plan-tile--seats',
-			'label' => __( 'Seats', 'beky-cache-pilot' ),
-			'value' => sprintf( '%d / %d', (int) $state['seats_used'], (int) $state['seats'] ),
-		];
-	}
 	if ( $summary['total'] > 0 ) {
 		$plan_tiles[] = [
 			'class' => 'opl-plan-tile--credits',
-			'label' => __( 'Credits left', 'beky-cache-pilot' ),
-			'value' => number_format_i18n( $summary['remaining'] ),
-			'meter' => max( 4, 100 - (int) $summary['percent_used'] ),
+			'label' => ( $summary['is_seat'] ?? false ) && 'manual' === ( $summary['allocation_mode'] ?? 'even' )
+				? __( 'Credits left (allocated to this site)', 'beky-cache-pilot' )
+				: __( 'Credits left', 'beky-cache-pilot' ),
+			'value' => sprintf(
+				/* translators: 1: credits remaining for this site, 2: this site's credit limit. */
+				__( '%1$s of %2$s', 'beky-cache-pilot' ),
+				number_format_i18n( (int) $summary['remaining'] ),
+				number_format_i18n( (int) $summary['total'] )
+			),
+			'meter' => max( 4, (int) $summary['percent_used'] ),
 		];
 	}
 	if ( $state['renewal_at'] ) {
@@ -129,12 +148,27 @@ $center_tiles = array_slice( $plan_tiles, 2, 2 );
 		</div>
 	<?php endif; ?>
 
-	<?php if ( $state['last_message'] && ! $is_active ) : ?>
+	<?php if ( $is_released ) : ?>
+		<div class="oab-alert is-muted opl-license-alert">
+			<p>
+				<strong><?php esc_html_e( 'This website has been released from the license.', 'beky-cache-pilot' ); ?></strong>
+			</p>
+			<p>
+				<?php
+				if ( $released_credits_used > 0 ) {
+					printf(
+						/* translators: %s: number of credits this site used. */
+						esc_html__( 'It used %s credits while active.', 'beky-cache-pilot' ),
+						'<strong>' . esc_html( number_format_i18n( $released_credits_used ) ) . '</strong>'
+					);
+					echo ' ';
+				}
+				esc_html_e( 'The details below are read-only — you can only remove this record. Removing it lets you enter a new license key.', 'beky-cache-pilot' );
+				?>
+			</p>
+		</div>
+	<?php elseif ( $state['last_message'] && ! $is_active ) : ?>
 		<div class="oab-alert is-warn opl-license-alert"><?php echo esc_html( $state['last_message'] ); ?></div>
-	<?php elseif ( $is_released ) : ?>
-		<p class="opl-license-footnote oab-muted oab-text-sm">
-			<?php esc_html_e( 'This license was released and is no longer valid. Contact Beky support for a replacement key.', 'beky-cache-pilot' ); ?>
-		</p>
 	<?php endif; ?>
 
 	<div class="opl-license-toolbar">
@@ -156,7 +190,7 @@ $center_tiles = array_slice( $plan_tiles, 2, 2 );
 				<button type="button" class="oab-btn oab-btn-primary" data-license-activate="<?php echo esc_attr( $slug ); ?>">
 					<?php esc_html_e( 'Activate', 'beky-cache-pilot' ); ?>
 				</button>
-				<a class="oab-btn" href="<?php echo esc_url( $p['marketing_url'] ); ?>" target="_blank" rel="noopener noreferrer">
+				<a class="oab-btn" href="<?php echo esc_url( $marketing_url ); ?>" target="_blank" rel="noopener noreferrer">
 					<?php esc_html_e( 'Get license', 'beky-cache-pilot' ); ?>
 				</a>
 			<?php elseif ( $is_active ) : ?>
@@ -170,8 +204,14 @@ $center_tiles = array_slice( $plan_tiles, 2, 2 );
 						<?php esc_html_e( 'Release', 'beky-cache-pilot' ); ?>
 					</button>
 				<?php endif; ?>
+			<?php elseif ( $is_released ) : ?>
+				<?php if ( $is_admin ) : ?>
+					<button type="button" class="oab-btn oab-btn-danger" data-license-remove="<?php echo esc_attr( $slug ); ?>">
+						<?php esc_html_e( 'Remove', 'beky-cache-pilot' ); ?>
+					</button>
+				<?php endif; ?>
 			<?php else : ?>
-				<a class="oab-btn" href="<?php echo esc_url( $p['marketing_url'] ); ?>" target="_blank" rel="noopener noreferrer">
+				<a class="oab-btn" href="<?php echo esc_url( $marketing_url ); ?>" target="_blank" rel="noopener noreferrer">
 					<?php esc_html_e( 'Get license', 'beky-cache-pilot' ); ?>
 				</a>
 			<?php endif; ?>

@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Admin;
 
+defined( 'ABSPATH' ) || exit;
+
 class SettingsManager
 {
     private const OPTION_KEY = 'beky_cachepilot_settings';

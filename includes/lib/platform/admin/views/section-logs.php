@@ -4,14 +4,40 @@ defined( 'ABSPATH' ) || exit;
 
 $logs = $platform->logger->all();
 $logs = array_reverse( $logs );
+
+// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only log-list filter; value is sanitised and drives no state change.
+$filter_source = isset( $_GET['log_source'] ) ? sanitize_key( (string) wp_unslash( $_GET['log_source'] ) ) : '';
+if ( $filter_source ) {
+	$logs = array_values(
+		array_filter(
+			$logs,
+			static function ( array $row ) use ( $filter_source ): bool {
+				$ctx = is_array( $row['context'] ?? null ) ? $row['context'] : [];
+				return (string) ( $ctx['source'] ?? '' ) === $filter_source;
+			}
+		)
+	);
+}
+
+$logs_base_url = admin_url( 'admin.php?page=beky-logs' );
 ?>
 <section class="oab-section">
 	<?php /* Page H1 + description moved to the platform header (wordmark + info tooltip). */ ?>
 
 	<div class="oab-card">
 		<div class="oab-card-actions">
+			<label class="oab-muted oab-text-xs" for="oab-log-source-filter">
+				<?php esc_html_e( 'Filter', 'beky-cache-pilot' ); ?>
+			</label>
+			<select id="oab-log-source-filter" class="oab-input oab-input-sm" onchange="if (this.value) { window.location = this.value; }">
+				<option value="<?php echo esc_url( $logs_base_url ); ?>" <?php selected( $filter_source, '' ); ?>>
+					<?php esc_html_e( 'All plugins', 'beky-cache-pilot' ); ?>
+				</option>
+				<option value="<?php echo esc_url( add_query_arg( 'log_source', 'ai-blog', $logs_base_url ) ); ?>" <?php selected( $filter_source, 'ai-blog' ); ?>>
+					<?php esc_html_e( 'AI Blog only', 'beky-cache-pilot' ); ?>
+				</option>
+			</select>
 			<button class="oab-btn oab-btn-sm" id="oab-logs-refresh"><?php esc_html_e( 'Refresh', 'beky-cache-pilot' ); ?></button>
-			<button class="oab-btn oab-btn-sm oab-btn-danger" id="oab-logs-clear"><?php esc_html_e( 'Clear logs', 'beky-cache-pilot' ); ?></button>
 		</div>
 
 		<?php if ( empty( $logs ) ) : ?>

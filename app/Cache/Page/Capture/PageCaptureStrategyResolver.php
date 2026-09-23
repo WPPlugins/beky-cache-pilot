@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Cache\Page\Capture;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Builders\Elementor\ElementorDetector;
 use Beky\CachePilot\Builders\Standard\StandardBuilderDetector;
 

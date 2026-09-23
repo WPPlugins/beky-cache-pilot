@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Builders\Standard;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Coordinates compatibility for shortcode/page builders (WP Bakery, Beaver Builder, SiteOrigin).
  */

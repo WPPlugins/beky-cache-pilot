@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Core;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Admin\Admin;
 use Beky\CachePilot\Admin\AdminClearCacheHandler;
 use Beky\CachePilot\Admin\AdminMenu;
@@ -15,6 +17,7 @@ use Beky\CachePilot\API\AssetUnloadController;
 use Beky\CachePilot\API\PerformanceAuditController;
 use Beky\CachePilot\API\ImageOptimizationController;
 use Beky\CachePilot\API\DashboardController;
+use Beky\CachePilot\API\IntelligenceController;
 use Beky\CachePilot\API\ManageOptionsGate;
 use Beky\CachePilot\API\PageCacheController;
 use Beky\CachePilot\Assets\AssetManager;
@@ -22,6 +25,9 @@ use Beky\CachePilot\API\RouteRegistrar;
 use Beky\CachePilot\API\SettingsController;
 use Beky\CachePilot\Builders\BuilderRegistry;
 use Beky\CachePilot\Cache\CacheManagerInterface;
+use Beky\CachePilot\Cache\Asset\AssetCacheExpirationCleaner;
+use Beky\CachePilot\Cache\Asset\AssetCacheManager;
+use Beky\CachePilot\Cache\Asset\AssetCacheStatsCollector;
 use Beky\CachePilot\Cache\Page\CacheExpirationCleaner;
 use Beky\CachePilot\Cache\Page\CacheInvalidator;
 use Beky\CachePilot\Cache\Page\CacheManager as PageCacheManager;
@@ -39,6 +45,7 @@ use Beky\CachePilot\Builders\Elementor\ElementorSafeCachePolicy;
 use Beky\CachePilot\Builders\Standard\StandardBuilderDetector;
 use Beky\CachePilot\Builders\Standard\StandardBuilderSafeCachePolicy;
 use Beky\CachePilot\Cache\Page\CompositePageBuilderCachePolicy;
+use Beky\CachePilot\Intelligence\IntelligenceManager;
 use Beky\CachePilot\Traits\SingletonTrait;
 
 /**
@@ -61,6 +68,10 @@ class Plugin
     private CacheScheduler $pageCacheScheduler;
     private AssetManager $assetManager;
 
+    private AssetCacheManager $assetCacheManager;
+
+    private IntelligenceManager $intelligenceManager;
+
     public function __construct( string $pluginFile )
     {
         $this->pluginFile = $pluginFile;
@@ -79,15 +90,26 @@ class Plugin
             ]
         );
         $builderCachePolicy->register();
-        $this->pageCacheManager = new PageCacheManager( $this->pluginPath(), null, $builderCachePolicy );
+        $this->assetCacheManager = new AssetCacheManager( $this->pluginPath() );
+        $this->pageCacheManager = new PageCacheManager(
+            $this->pluginPath(),
+            null,
+            $builderCachePolicy,
+            $this->assetCacheManager
+        );
         $this->pageCacheWarmer = new CacheWarmer( $this->pageCacheManager->getConfig() );
         $this->pageCacheInvalidator = new CacheInvalidator( $this->pageCacheManager, $this->pageCacheWarmer );
         $this->pageCacheScheduler = new CacheScheduler(
             new CacheExpirationCleaner( $this->pageCacheManager->getWriter(), $this->pageCacheManager->getConfig() ),
             $this->pageCacheWarmer,
-            $this->pageCacheManager->getConfig()
+            $this->pageCacheManager->getConfig(),
+            new AssetCacheExpirationCleaner(
+                $this->assetCacheManager->getWriter(),
+                $this->assetCacheManager->getConfig()
+            )
         );
         $this->pageCacheManager->getWriter()->ensureStorageLayout();
+        $this->assetCacheManager->getWriter()->ensureStorageLayout();
 
         $sanitizer = new SettingsSanitizer();
         $auth = new ManageOptionsGate();
@@ -120,22 +142,36 @@ class Plugin
         );
 
         $cacheStats = new CacheStatsCollector( $this->pluginPath() );
+        $assetCacheStats = new AssetCacheStatsCollector( $this->pluginPath() );
         $builderRegistry = new BuilderRegistry( $this->compatibilityManager->getBuilderDetector() );
+
+        $this->intelligenceManager = new IntelligenceManager( $this->pluginFile );
 
         $this->routeRegistrar = new RouteRegistrar(
             new SettingsController( $sanitizer, $auth ),
             new PageCacheController( $this->pageCacheManager, $auth, $this->pageCacheWarmer ),
-            new DashboardController( $auth, $sanitizer, $cacheStats, $builderRegistry ),
+            new DashboardController( $auth, $sanitizer, $cacheStats, $builderRegistry, $assetCacheStats ),
             new AssetUnloadController( $auth ),
             new ImageOptimizationController( $auth ),
-            new PerformanceAuditController( $auth )
+            new PerformanceAuditController( $auth ),
+            new IntelligenceController(
+                $auth,
+                $this->intelligenceManager->getRegistry(),
+                null,
+                null,
+                null,
+                null,
+                $this->pageCacheManager
+            )
         );
 
         $this->pageCacheManager->register();
         $this->pageCacheInvalidator->register();
         $this->pageCacheScheduler->register();
+        $this->assetCacheManager->register();
         $this->assetManager = new AssetManager( $this->pageCacheManager );
         $this->assetManager->register();
+        $this->intelligenceManager->register();
         $this->registerHooks();
     }
 

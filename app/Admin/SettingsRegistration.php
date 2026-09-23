@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Admin;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Contracts\SettingsSanitizerInterface;
 
 /**

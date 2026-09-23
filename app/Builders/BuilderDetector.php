@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Builders;
 
+defined( 'ABSPATH' ) || exit;
+
 class BuilderDetector
 {
     public function detect(): ?string

@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Helpers;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Writable paths outside the plugin directory.
  */

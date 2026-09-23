@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Builders\WooCommerce;
 
+defined( 'ABSPATH' ) || exit;
+
 class WooCommerceCompatibility
 {
     public function initialize(): void

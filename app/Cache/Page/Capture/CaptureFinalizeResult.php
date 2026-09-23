@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Cache\Page\Capture;
 
+defined( 'ABSPATH' ) || exit;
+
 final class CaptureFinalizeResult
 {
     public string $html;

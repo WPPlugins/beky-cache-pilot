@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Core;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Registers WordPress hooks immediately when {@see addAction()} or {@see addFilter()} is called.
  *

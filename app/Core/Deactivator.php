@@ -2,6 +2,10 @@
 
 namespace Beky\CachePilot\Core;
 
+defined( 'ABSPATH' ) || exit;
+
+use Beky\CachePilot\Cache\Asset\WpContentBrowserHeaders;
+use Beky\CachePilot\Cache\Asset\WpIncludesBrowserHeaders;
 use Beky\CachePilot\Cache\Page\CacheScheduler;
 
 class Deactivator
@@ -13,6 +17,8 @@ class Deactivator
         }
 
         CacheScheduler::clearSchedules();
+        ( new WpContentBrowserHeaders() )->removeHtaccess();
+        ( new WpIncludesBrowserHeaders() )->removeHtaccess();
         flush_rewrite_rules();
     }
 }

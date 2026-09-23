@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Builders\Elementor;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Safe detection helpers for Elementor. All Elementor API access is guarded.
  */
@@ -171,8 +173,9 @@ class ElementorDetector
     }
 
     /**
-     * True when Elementor Pro Theme Builder (or similar) has published layout templates
-     * that may render on pages without Elementor-built post content (e.g. shop archives).
+     * True when Elementor Pro Theme Builder has published location templates
+     * (header/footer/archive/single) that may render on pages without Elementor body content.
+     * Templates alone (popups, sections, kits) do not count — those are not site-wide layout.
      */
     public function hasActiveThemeBuilderTemplates(): bool
     {
@@ -183,24 +186,6 @@ class ElementorDetector
         static $cached = null;
         if ( null !== $cached ) {
             return $cached;
-        }
-
-        $anyTemplate = get_posts(
-            [
-                'post_type' => 'elementor_library',
-                'post_status' => 'publish',
-                'posts_per_page' => 1,
-                'fields' => 'ids',
-                'no_found_rows' => true,
-                'update_post_meta_cache' => false,
-                'update_post_term_cache' => false,
-            ]
-        );
-
-        if ( is_array( $anyTemplate ) && [] !== $anyTemplate ) {
-            $cached = true;
-
-            return true;
         }
 
         if ( $this->hasThemeBuilderLocationDocuments() ) {
@@ -253,11 +238,71 @@ class ElementorDetector
     }
 
     /**
-     * True when Elementor drives shared layout (header/footer/archive templates or global kit).
+     * True when Elementor Theme Builder location templates drive shared layout.
+     * Active kits alone do not count — kits apply global styles without requiring
+     * every Elementor widget CSS/JS handle site-wide.
      */
     public function usesSiteWideLayout(): bool
     {
-        return $this->hasActiveThemeBuilderTemplates() || $this->hasActiveKit();
+        return $this->hasActiveThemeBuilderTemplates()
+            || (bool) apply_filters( 'beky_cachepilot_elementor_uses_site_wide_layout', false, $this );
+    }
+
+    /**
+     * Published Theme Builder document IDs for known layout locations (for widget scans).
+     *
+     * @return int[]
+     */
+    public function getThemeBuilderLocationDocumentIds(): array
+    {
+        if ( ! class_exists( '\ElementorPro\Modules\ThemeBuilder\Module' ) ) {
+            return [];
+        }
+
+        static $ids = null;
+        if ( null !== $ids ) {
+            return $ids;
+        }
+
+        $ids = [];
+
+        try {
+            $module = \ElementorPro\Modules\ThemeBuilder\Module::instance();
+            if ( ! is_object( $module ) || ! method_exists( $module, 'get_locations_manager' ) ) {
+                return $ids;
+            }
+
+            $locations = $module->get_locations_manager();
+            if ( ! is_object( $locations ) || ! method_exists( $locations, 'get_location' ) ) {
+                return $ids;
+            }
+
+            foreach ( [ 'header', 'footer', 'archive', 'single', 'product_archive' ] as $location ) {
+                $documents = $locations->get_location( $location );
+                if ( ! is_array( $documents ) ) {
+                    continue;
+                }
+                foreach ( $documents as $document ) {
+                    if ( is_object( $document ) && method_exists( $document, 'get_main_id' ) ) {
+                        $id = (int) $document->get_main_id();
+                        if ( $id > 0 ) {
+                            $ids[] = $id;
+                        }
+                    } elseif ( is_numeric( $document ) ) {
+                        $id = (int) $document;
+                        if ( $id > 0 ) {
+                            $ids[] = $id;
+                        }
+                    }
+                }
+            }
+        } catch ( \Throwable $e ) {
+            return [];
+        }
+
+        $ids = array_values( array_unique( $ids ) );
+
+        return $ids;
     }
 
     private function hasThemeBuilderLocationDocuments(): bool

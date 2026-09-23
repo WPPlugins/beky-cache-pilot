@@ -1,6 +1,6 @@
 <?php
 /**
- * Thin HTTP client to the Beky API server.
+ * Thin HTTP client to the Beky central server.
  *
  * Plugin-agnostic. The optional Bearer site_token tells the server which
  * (license, plugin) the request is for via JWT claims.
@@ -20,6 +20,8 @@ class Api_Client {
 
 	/** Full blog drafts / outlines routinely exceed 20s. */
 	public const LLM_TIMEOUT     = 300;
+	/** Image generation via OpenRouter can be slow; allow the full 300 s for any provider. */
+	public const IMAGE_TIMEOUT   = 300;
 	public const DEFAULT_TIMEOUT = 30;
 
 	private Logger $logger;
@@ -43,6 +45,14 @@ class Api_Client {
 	}
 
 	/**
+	 * Returns true when the path targets the image generation endpoint.
+	 * Used to apply IMAGE_TIMEOUT so image calls have an explicit, independently-tunable budget.
+	 */
+	public static function is_image_ai_path( string $path ): bool {
+		return (bool) preg_match( '#/ai/image(/|$)#', $path );
+	}
+
+	/**
 	 * Some hosts ignore wp_remote_request timeout; set cURL directly for Beky API LLM calls.
 	 *
 	 * @param resource $handle cURL handle.
@@ -50,8 +60,9 @@ class Api_Client {
 	public function enforce_curl_timeout( $handle, $request, string $url ) {
 		$path = self::path_from_api_url( $url );
 		if ( $path && self::is_long_running_ai_path( $path ) ) {
+			$curl_timeout = self::is_image_ai_path( $path ) ? self::IMAGE_TIMEOUT : self::LLM_TIMEOUT;
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt -- http_api_curl filter; tune timeout on WP's handle only.
-			curl_setopt( $handle, CURLOPT_TIMEOUT, self::LLM_TIMEOUT );
+			curl_setopt( $handle, CURLOPT_TIMEOUT, $curl_timeout );
 		}
 		return $handle;
 	}
@@ -67,7 +78,9 @@ class Api_Client {
 	private function resolve_timeout( string $path, string $method ): int {
 		$timeout = self::DEFAULT_TIMEOUT;
 		if ( self::is_long_running_ai_path( $path ) ) {
-			$timeout = self::LLM_TIMEOUT;
+			// Image calls use their own dedicated constant so the budget can be
+			// tuned independently from text-generation LLM calls.
+			$timeout = self::is_image_ai_path( $path ) ? self::IMAGE_TIMEOUT : self::LLM_TIMEOUT;
 		}
 		$timeout = (int) apply_filters( 'beky_platform_http_timeout', $timeout, $path, $method );
 		return max( 1, $timeout );
@@ -82,6 +95,16 @@ class Api_Client {
 	}
 
 	public function request( string $method, string $path, array $query = [], ?array $body = null, ?string $token = null ): array {
+		$result = $this->send( $method, $path, $query, $body, $token );
+		if ( ! empty( $result['ok'] ) ) {
+			do_action( 'beky_platform_api_success', $path, $result, $token );
+		} else {
+			do_action( 'beky_platform_api_error', $path, $result, $token );
+		}
+		return $result;
+	}
+
+	private function send( string $method, string $path, array $query, ?array $body, ?string $token ): array {
 		$url = trailingslashit( Platform::api_base() ) . ltrim( $path, '/' );
 		if ( $query ) {
 			$url = add_query_arg( $query, $url );
@@ -134,22 +157,30 @@ class Api_Client {
 				'data'    => $decoded['data'] ?? [],
 				'headers' => $this->extract_meta_headers( $response ),
 			];
-			do_action( 'beky_platform_api_success', $path, $result, $token );
 			return $result;
 		}
 
 		$err = $decoded['error'] ?? [];
+		$this->logger->warn(
+			'api request failed',
+			[
+				'path'   => $path,
+				'status' => $code,
+				'error'  => $err,
+			]
+		);
 		return $this->error(
 			$err['code'] ?? ( 'http_' . $code ),
 			$err['message'] ?? __( 'Request failed.', 'beky-cache-pilot' ),
 			$err['hint'] ?? null,
-			$code
+			$code,
+			is_array( $err['data'] ?? null ) ? $err['data'] : []
 		);
 	}
 
 	private function extract_meta_headers( $response ): array {
 		$out  = [];
-		$keys = [ 'X-Credits-Remaining', 'X-Credits-Used', 'X-Plan', 'X-Site-Token-Refresh' ];
+		$keys = [ 'X-Credits-Remaining', 'X-Credits-Used', 'X-Plan', 'X-Site-Token-Refresh', 'X-Seat-Limit', 'X-Seat-Remaining' ];
 		foreach ( $keys as $k ) {
 			$v = wp_remote_retrieve_header( $response, strtolower( $k ) );
 			if ( '' !== $v ) {
@@ -159,14 +190,23 @@ class Api_Client {
 		return $out;
 	}
 
-	private function error( string $code, string $message, ?string $hint = null, int $status = 0 ): array {
+	/**
+	 * @param array $data Structured detail from the server, e.g. the
+	 *                    remaining/required figures on `credits_exhausted`.
+	 *                    Passed through so the UI can explain the failure
+	 *                    rather than echo a bare English string.
+	 */
+	private function error( string $code, string $message, ?string $hint = null, int $status = 0, array $data = [] ): array {
 		return [
 			'ok'    => false,
+			// array_filter drops falsy values, so an empty $data would vanish
+			// anyway — collapsing it to null makes that explicit.
 			'error' => array_filter( [
 				'code'    => $code,
 				'message' => $message,
 				'hint'    => $hint,
 				'status'  => $status ?: null,
+				'data'    => $data ?: null,
 			] ),
 		];
 	}

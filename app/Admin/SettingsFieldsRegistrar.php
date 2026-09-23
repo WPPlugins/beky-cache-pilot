@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Admin;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Contracts\SettingsSanitizerInterface;
 
 /**
@@ -165,6 +167,30 @@ final class SettingsFieldsRegistrar
             [
                 'key' => 'assets_fcp_optimization',
                 'label' => __( 'Preload critical CSS, defer non-critical stylesheets, and optimize font loading (also applies to cached HTML).', 'beky-cache-pilot' ),
+            ]
+        );
+
+        add_settings_field(
+            'beky_cachepilot_font_display_swap_enabled',
+            __( 'Font display (swap)', 'beky-cache-pilot' ),
+            [ $this, 'fieldCheckbox' ],
+            $page,
+            'beky_cachepilot_section_optimization',
+            [
+                'key' => 'font_display_swap_enabled',
+                'label' => __( 'Add font-display: swap to web fonts and preload above-the-fold icon fonts (also applies to cached HTML).', 'beky-cache-pilot' ),
+            ]
+        );
+
+        add_settings_field(
+            'beky_cachepilot_elementor_bg_video_cls_enabled',
+            __( 'Layout stability (CLS reduction)', 'beky-cache-pilot' ),
+            [ $this, 'fieldCheckbox' ],
+            $page,
+            'beky_cachepilot_section_optimization',
+            [
+                'key' => 'elementor_bg_video_cls_enabled',
+                'label' => __( 'Reduces layout shifts by reserving space for background media and other dynamic layout elements. Currently supports Elementor background video sections (also applies to cached HTML).', 'beky-cache-pilot' ),
             ]
         );
 

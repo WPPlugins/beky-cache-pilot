@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Admin;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Loads admin styles and the dashboard bundle on all Beky CachePilot admin screens.
  */

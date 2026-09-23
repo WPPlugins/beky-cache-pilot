@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Assets;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Adds native lazy-loading for images via full HTML pass and the_content. Skips fetchpriority=high and Elementor hints.
  */
@@ -60,12 +62,17 @@ class LazyLoadManager
 
     private function addLazyToImages( string $fragment ): string
     {
+        $imageIndex = 0;
+
         return (string) preg_replace_callback(
             '/<img\b([^>]*?)>/i',
-            function ( array $m ) {
+            function ( array $m ) use ( &$imageIndex ) {
                 $attrs = trim( (string) $m[1] );
                 $attrs = (string) preg_replace( '/\s+\/\s*$/', '', $attrs );
                 $lower = strtolower( $attrs );
+                $isFirst = 0 === $imageIndex;
+                ++$imageIndex;
+
                 if ( false !== strpos( $lower, 'loading=' ) ) {
                     return '<img ' . ltrim( $attrs ) . '>';
                 }
@@ -90,11 +97,24 @@ class LazyLoadManager
                     return '<img ' . ltrim( $attrs ) . '>';
                 }
 
+                // First content image is often LCP — leave for LcpOptimizer (fetchpriority=high).
+                if ( $isFirst || false !== strpos( $lower, 'wp-post-image' ) ) {
+                    return '<img ' . ltrim( $attrs ) . '>';
+                }
+
                 if ( apply_filters( 'beky_cachepilot_assets_skip_lazy_img', false, $attrs ) ) {
                     return '<img ' . ltrim( $attrs ) . '>';
                 }
 
-                return '<img loading="lazy" decoding="async" ' . ltrim( $attrs ) . '>';
+                $prefix = '';
+                if ( false === strpos( $lower, 'loading=' ) ) {
+                    $prefix .= 'loading="lazy" ';
+                }
+                if ( false === strpos( $lower, 'decoding=' ) ) {
+                    $prefix .= 'decoding="async" ';
+                }
+
+                return '<img ' . $prefix . ltrim( $attrs ) . '>';
             },
             $fragment
         );

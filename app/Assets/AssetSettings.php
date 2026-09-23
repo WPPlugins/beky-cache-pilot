@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Assets;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Reads beky_cachepilot_settings for asset optimization toggles.
  */
@@ -34,15 +36,20 @@ class AssetSettings
             'assets_preload_critical' => true,
             'assets_lcp_optimization' => true,
             'assets_fcp_optimization' => true,
+            'font_display_swap_enabled' => true,
+            'elementor_bg_video_cls_enabled' => false,
+            'elementor_bg_video_cls_min_height' => 480,
+            'elementor_bg_video_cls_use_aspect_ratio' => true,
             'assets_resource_hints' => true,
             'assets_ttfb_link_preload' => true,
             'disable_lazy_load' => false,
-            'asset_unload_enabled' => false,
-            'asset_unload_disabled_presets' => [
-                'preset_elementor_swiper',
-                'preset_elementor_gallery',
-            ],
+            'asset_unload_enabled' => true,
+            'asset_unload_disabled_presets' => [],
             'asset_unload_rules' => [],
+            'intelligence_enabled' => true,
+            'rum_enabled' => false,
+            'rum_sample_rate' => 10,
+            'lab_probe_enabled' => true,
         ];
     }
 
@@ -58,6 +65,11 @@ class AssetSettings
         $s = $this->get();
 
         return ! empty( $s['assets_enabled'] );
+    }
+
+    public function isHtmlPipelineEnabled(): bool
+    {
+        return $this->isAssetsEnabled() || $this->isPageCacheEnabled();
     }
 
     public function isCssMinifyEnabled(): bool
@@ -153,6 +165,75 @@ class AssetSettings
         return $this->isAssetsEnabled() || $this->isPageCacheEnabled();
     }
 
+    public function isFontDisplaySwapEnabled(): bool
+    {
+        $s = $this->get();
+
+        if ( empty( $s['font_display_swap_enabled'] ) ) {
+            return false;
+        }
+
+        return $this->isAssetsEnabled() || $this->isPageCacheEnabled();
+    }
+
+    public function isBgMediaClsReserveSpaceEnabled(): bool
+    {
+        $s = $this->get();
+
+        if ( empty( $s['elementor_bg_video_cls_enabled'] ) ) {
+            return false;
+        }
+
+        return $this->isAssetsEnabled() || $this->isPageCacheEnabled();
+    }
+
+    public function getBgMediaClsMinHeight(): int
+    {
+        $s = $this->get();
+        $value = isset( $s['elementor_bg_video_cls_min_height'] )
+            ? (int) $s['elementor_bg_video_cls_min_height']
+            : 480;
+
+        return max( 120, min( 2000, $value ) );
+    }
+
+    public function usesBgMediaClsAspectRatio(): bool
+    {
+        $s = $this->get();
+
+        return ! isset( $s['elementor_bg_video_cls_use_aspect_ratio'] )
+            || ! empty( $s['elementor_bg_video_cls_use_aspect_ratio'] );
+    }
+
+    public function getBgMediaClsAspectRatio(): string
+    {
+        return '16 / 9';
+    }
+
+    /** @deprecated Use isBgMediaClsReserveSpaceEnabled() */
+    public function isElementorBgVideoClsEnabled(): bool
+    {
+        return $this->isBgMediaClsReserveSpaceEnabled();
+    }
+
+    /** @deprecated Use getBgMediaClsMinHeight() */
+    public function getElementorBgVideoClsMinHeight(): int
+    {
+        return $this->getBgMediaClsMinHeight();
+    }
+
+    /** @deprecated Use usesBgMediaClsAspectRatio() */
+    public function usesElementorBgVideoClsAspectRatio(): bool
+    {
+        return $this->usesBgMediaClsAspectRatio();
+    }
+
+    /** @deprecated Use getBgMediaClsAspectRatio() */
+    public function getElementorBgVideoClsAspectRatio(): string
+    {
+        return $this->getBgMediaClsAspectRatio();
+    }
+
     public function isResourceHintsEnabled(): bool
     {
         $s = $this->get();
@@ -204,6 +285,39 @@ class AssetSettings
             : [];
 
         return array_values( array_unique( array_map( 'strval', $disabled ) ) );
+    }
+
+    public function isIntelligenceEnabled(): bool
+    {
+        $s = $this->get();
+
+        return ! isset( $s['intelligence_enabled'] ) || ! empty( $s['intelligence_enabled'] );
+    }
+
+    public function isRumEnabled(): bool
+    {
+        $s = $this->get();
+
+        return ! empty( $s['rum_enabled'] ) && $this->isIntelligenceEnabled();
+    }
+
+    public function getRumSampleRate(): int
+    {
+        $s = $this->get();
+        $rate = isset( $s['rum_sample_rate'] ) ? (int) $s['rum_sample_rate'] : 10;
+
+        return max( 1, min( 100, $rate ) );
+    }
+
+    public function isLabProbeEnabled(): bool
+    {
+        $s = $this->get();
+
+        if ( isset( $s['lab_probe_enabled'] ) && empty( $s['lab_probe_enabled'] ) ) {
+            return false;
+        }
+
+        return $this->isIntelligenceEnabled();
     }
 
     private function isPageCacheEnabled(): bool

@@ -2,14 +2,27 @@
 
 namespace Beky\CachePilot\Core;
 
+defined( 'ABSPATH' ) || exit;
+
+use Beky\CachePilot\Cache\CacheUninstallCleaner;
+use Beky\CachePilot\Cache\TransientCacheManager;
+use Beky\CachePilot\Intelligence\AppliedFixStore;
+use Beky\CachePilot\Intelligence\Modules\MeasuredLcpTargetModule;
+use Beky\CachePilot\Intelligence\Schema;
+
 class Uninstaller
 {
     public static function run(): void
     {
-        if ( ! current_user_can( 'activate_plugins' ) ) {
-            return;
-        }
-
+        // No capability check: uninstall.php only runs when WordPress defines
+        // WP_UNINSTALL_PLUGIN for an authorised uninstall. A current_user_can()
+        // check here made WP-CLI / scripted uninstalls (no current user) skip
+        // all cleanup.
+        CacheUninstallCleaner::purgeAll();
+        ( new TransientCacheManager() )->clear();
+        Schema::dropTables();
+        AppliedFixStore::deleteOption();
+        MeasuredLcpTargetModule::deleteOption();
         self::cleanupOptions();
     }
 
@@ -17,7 +30,12 @@ class Uninstaller
     {
         delete_option( 'beky_cachepilot_settings' );
         delete_site_option( 'beky_cachepilot_settings' );
-        delete_option( LegacyBridge::settingsOptionName() );
-        delete_site_option( LegacyBridge::settingsOptionName() );
+        // Version_Lock record; left behind it would block reinstalling an older build.
+        delete_option( 'beky_cachepilot_db_version' );
+        delete_site_option( 'beky_cachepilot_db_version' );
+
+        $legacy = LegacyBridge::settingsOptionName();
+        delete_option( $legacy );
+        delete_site_option( $legacy );
     }
 }

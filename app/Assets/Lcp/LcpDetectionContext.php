@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Assets\Lcp;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Builders\BuilderDetector;
 
 /**

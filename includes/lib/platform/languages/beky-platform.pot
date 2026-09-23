@@ -1,0 +1,496 @@
+# Copyright (C) 2026 Beky Solutions
+# This file is distributed under the GPL-2.0-or-later license.
+msgid ""
+msgstr ""
+"Project-Id-Version: Beky Platform 1.0.0\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/beky-platform\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"POT-Creation-Date: 2026-05-08T07:02:21+00:00\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"X-Generator: beky-pot 1.0\n"
+"X-Domain: beky-platform\n"
+
+#: admin/views/section-licenses.php:169
+msgid "%s credits / mo"
+msgstr ""
+
+#: admin/views/section-billing.php:46
+msgid "%s plans"
+msgstr ""
+
+#: admin/views/section-dashboard.php:33
+msgid "A few quick steps and you are off to the races."
+msgstr ""
+
+#: admin/views/section-about.php:23
+msgid "API base"
+msgstr ""
+
+#: admin/views/section-dashboard.php:154
+msgid "API endpoint"
+msgstr ""
+
+#: admin/views/section-about.php:14
+msgid "About"
+msgstr ""
+
+#: admin/views/section-audit.php:41
+msgid "Action"
+msgstr ""
+
+#: admin/views/section-licenses.php:65
+msgid "Activate"
+msgstr ""
+
+#: admin/views/section-licenses.php:29
+msgid "Activate each Beky plugin you have installed, and discover the rest of the catalogue."
+msgstr ""
+
+#: admin/views/section-dashboard.php:113
+msgid "Activate license"
+msgstr ""
+
+#: includes/class-onboarding.php:56
+msgid "Activate your license"
+msgstr ""
+
+#: includes/class-admin.php:235
+msgid "Activating…"
+msgstr ""
+
+#: includes/class-admin.php:343
+msgid "Active"
+msgstr ""
+
+#: admin/views/section-billing.php:84
+msgid "Active plan"
+msgstr ""
+
+#: admin/views/section-audit.php:40
+msgid "Actor"
+msgstr ""
+
+#: admin/views/section-audit.php:23
+msgid "All actors"
+msgstr ""
+
+#: includes/class-updater.php:103
+msgid "An active subscription is required to install %s updates."
+msgstr ""
+
+#: admin/views/section-audit.php:13
+msgid "Audit log"
+msgstr ""
+
+#: admin/views/section-licenses.php:152
+msgid "Available"
+msgstr ""
+
+#: admin/views/section-billing.php:25
+msgid "Billing"
+msgstr ""
+
+#: admin/views/section-dashboard.php:56
+msgid "Browse catalogue"
+msgstr ""
+
+#: includes/class-admin.php:345
+msgid "Cancelled"
+msgstr ""
+
+#: admin/views/section-billing.php:47
+msgid "Choose a plan, pay through Stripe, and your license activates instantly."
+msgstr ""
+
+#: admin/views/section-billing.php:84
+msgid "Choose plan"
+msgstr ""
+
+#: admin/views/section-logs.php:28
+msgid "Context"
+msgstr ""
+
+#: includes/class-admin.php:234
+msgid "Could not save"
+msgstr ""
+
+#: admin/views/section-dashboard.php:92
+msgid "Credits remaining"
+msgstr ""
+
+#: admin/views/section-audit.php:27
+msgid "Cron"
+msgstr ""
+
+#: admin/views/section-billing.php:65
+msgid "Current"
+msgstr ""
+
+#: admin/views/section-dashboard.php:23 includes/class-admin.php:86
+#: includes/class-admin.php:87
+msgid "Dashboard"
+msgstr ""
+
+#: admin/views/section-audit.php:43
+msgid "Details"
+msgstr ""
+
+#: admin/views/section-dashboard.php:31
+msgid "Dismiss"
+msgstr ""
+
+#: admin/views/layout.php:75
+msgid "Docs"
+msgstr ""
+
+#: admin/views/section-about.php:28
+msgid "Environment"
+msgstr ""
+
+#: admin/views/section-licenses.php:139
+msgid "Expand your account with another Beky plugin. Each one has its own credits and license."
+msgstr ""
+
+#: includes/class-admin.php:344
+msgid "Expired"
+msgstr ""
+
+#: admin/views/section-licenses.php:83
+msgid "Expires"
+msgstr ""
+
+#: includes/class-admin.php:174
+msgid "Feature plugins"
+msgstr ""
+
+#: includes/class-admin.php:238
+msgid "Force-release this seat from the other site? This is audit-logged."
+msgstr ""
+
+#: includes/class-onboarding.php:74
+msgid "Generate your first batch of blog titles"
+msgstr ""
+
+#: admin/views/section-dashboard.php:40
+msgid "Go"
+msgstr ""
+
+#: includes/class-admin.php:348
+msgid "In use elsewhere"
+msgstr ""
+
+#: admin/views/section-dashboard.php:53
+msgid "Install an Beky feature plugin (such as AI Blog) to see it here, or browse the full catalogue."
+msgstr ""
+
+#: includes/class-onboarding.php:50
+msgid "Install at least one Beky feature plugin"
+msgstr ""
+
+#: admin/views/section-dashboard.php:146
+msgid "Last heartbeat"
+msgstr ""
+
+#: admin/views/section-licenses.php:96
+msgid "Last seen"
+msgstr ""
+
+#: admin/views/section-logs.php:26
+msgid "Level"
+msgstr ""
+
+#: admin/views/section-licenses.php:28
+msgid "Licenses"
+msgstr ""
+
+#: admin/views/section-audit.php:33
+msgid "Loading…"
+msgstr ""
+
+#: admin/views/section-logs.php:9
+msgid "Logs"
+msgstr ""
+
+#: admin/views/section-dashboard.php:113
+msgid "Manage license"
+msgstr ""
+
+#: admin/views/section-billing.php:31
+msgid "Manage subscriptions"
+msgstr ""
+
+#: admin/views/layout.php:54
+msgid "Manage your Beky plugins, licenses and credits"
+msgstr ""
+
+#: admin/views/section-logs.php:27
+msgid "Message"
+msgstr ""
+
+#: admin/views/section-licenses.php:86
+msgid "Money-back until"
+msgstr ""
+
+#: admin/views/section-licenses.php:133
+msgid "More Beky plugins"
+msgstr ""
+
+#: admin/views/section-billing.php:67
+msgid "Most popular"
+msgstr ""
+
+#: admin/views/section-dashboard.php:163
+msgid "Multisite"
+msgstr ""
+
+#: admin/views/section-dashboard.php:164
+msgid "Network-active — license is shared by all subsites"
+msgstr ""
+
+#: admin/views/section-dashboard.php:52
+msgid "No feature plugins installed yet"
+msgstr ""
+
+#: admin/views/section-about.php:59
+msgid "No feature plugins registered yet."
+msgstr ""
+
+#: admin/views/section-logs.php:20
+msgid "No log entries yet."
+msgstr ""
+
+#: admin/views/section-licenses.php:192
+msgid "No plugins are visible right now. Browse the full catalogue at %s."
+msgstr ""
+
+#: includes/class-admin.php:347
+msgid "No seats available"
+msgstr ""
+
+#: includes/class-admin.php:349
+msgid "Not activated"
+msgstr ""
+
+#: includes/class-license.php:133 includes/class-license.php:147
+msgid "Not activated."
+msgstr ""
+
+#: includes/class-admin.php:254
+msgid "Open Beky"
+msgstr ""
+
+#: admin/views/section-billing.php:34
+msgid "Open billing portal"
+msgstr ""
+
+#: admin/views/section-dashboard.php:109
+msgid "Open settings"
+msgstr ""
+
+#: admin/views/section-billing.php:32
+msgid "Open the secure Stripe Customer Portal to change plans, update payment, view invoices, or request a refund."
+msgstr ""
+
+#: includes/class-admin.php:74 includes/class-admin.php:75
+msgid "Beky"
+msgstr ""
+
+#: includes/class-admin.php:252
+msgid "Beky Platform is active. Add licenses for any installed plugins to unlock features and updates."
+msgstr ""
+
+#: includes/class-multisite.php:78
+msgid "Beky Platform is running per-subsite on a multisite network. For best results, deactivate it here and network-activate it from the Network Admin → Plugins screen, then add a single license at the network level."
+msgstr ""
+
+#: admin/views/section-audit.php:42
+msgid "Outcome"
+msgstr ""
+
+#: includes/class-admin.php:346
+msgid "Past due"
+msgstr ""
+
+#: includes/class-onboarding.php:68
+msgid "Pick AI models for each operation"
+msgstr ""
+
+#: admin/views/section-dashboard.php:85 admin/views/section-licenses.php:77
+msgid "Plan"
+msgstr ""
+
+#: admin/views/layout.php:53 admin/views/section-about.php:20
+msgid "Platform"
+msgstr ""
+
+#: admin/views/section-about.php:15
+msgid "Platform and environment information."
+msgstr ""
+
+#: includes/class-license.php:91
+msgid "Please enter a license key."
+msgstr ""
+
+#: admin/views/section-about.php:43 admin/views/section-audit.php:25
+msgid "Plugin"
+msgstr ""
+
+#: admin/views/section-logs.php:10
+msgid "Recent diagnostic events. Secrets are redacted."
+msgstr ""
+
+#: admin/views/section-audit.php:21 admin/views/section-logs.php:15
+msgid "Refresh"
+msgstr ""
+
+#: admin/views/section-about.php:38
+msgid "Registered plugins"
+msgstr ""
+
+#: admin/views/section-licenses.php:118
+msgid "Release seat"
+msgstr ""
+
+#: admin/views/section-licenses.php:61
+msgid "Release this site"
+msgstr ""
+
+#: includes/class-admin.php:237
+msgid "Release this site? It will lose access to AI features and updates until reactivated."
+msgstr ""
+
+#: includes/class-admin.php:236
+msgid "Releasing…"
+msgstr ""
+
+#: admin/views/section-dashboard.php:97
+msgid "Renews"
+msgstr ""
+
+#: includes/class-api-client.php:87
+msgid "Request failed."
+msgstr ""
+
+#: includes/class-admin.php:233
+msgid "Saved"
+msgstr ""
+
+#: admin/views/section-dashboard.php:88 admin/views/section-licenses.php:80
+msgid "Seats"
+msgstr ""
+
+#: admin/views/layout.php:125
+msgid "Section not found."
+msgstr ""
+
+#: admin/views/layout.php:118
+msgid "Section view not found."
+msgstr ""
+
+#: admin/views/section-audit.php:15
+msgid "Security-relevant events across your whole account: license activations, billing events, sign-ins. Read-only — sourced from the central server."
+msgstr ""
+
+#: admin/views/section-licenses.php:180
+msgid "See plans"
+msgstr ""
+
+#: includes/class-api-client.php:73
+msgid "Server returned an invalid response."
+msgstr ""
+
+#: includes/class-onboarding.php:62
+msgid "Set your brand name, audience and tone"
+msgstr ""
+
+#: includes/class-platform.php:109
+msgid "Settings"
+msgstr ""
+
+#: admin/views/layout.php:93
+msgid "Settings sections"
+msgstr ""
+
+#: admin/views/section-licenses.php:95
+msgid "Site"
+msgstr ""
+
+#: admin/views/section-about.php:24 admin/views/section-dashboard.php:158
+msgid "Site ID"
+msgstr ""
+
+#: admin/views/section-about.php:44
+msgid "Slug"
+msgstr ""
+
+#: admin/views/section-audit.php:26
+msgid "Stripe"
+msgstr ""
+
+#: admin/views/section-billing.php:26
+msgid "Subscriptions, renewals, invoices and credit top-ups — securely managed by Stripe."
+msgstr ""
+
+#: admin/views/section-audit.php:28
+msgid "System"
+msgstr ""
+
+#: admin/views/section-dashboard.php:143
+msgid "System status"
+msgstr ""
+
+#: admin/views/section-audit.php:39 admin/views/section-logs.php:25
+msgid "Time"
+msgstr ""
+
+#: includes/class-admin.php:350
+msgid "Unknown"
+msgstr ""
+
+#: admin/views/section-audit.php:24
+msgid "User"
+msgstr ""
+
+#: admin/views/section-about.php:22 admin/views/section-about.php:45
+msgid "Version"
+msgstr ""
+
+#: admin/views/section-licenses.php:177
+msgid "View on storefront"
+msgstr ""
+
+#: admin/views/section-dashboard.php:30
+msgid "Welcome to Beky"
+msgstr ""
+
+#: admin/views/section-licenses.php:137
+msgid "You don't have any Beky feature plugins installed yet. Pick one to get started."
+msgstr ""
+
+#: admin/views/section-dashboard.php:24
+msgid "Your Beky plugins and subscriptions at a glance."
+msgstr ""
+
+#: admin/views/section-dashboard.php:139
+msgid "ago"
+msgstr ""
+
+#: admin/views/layout.php:71
+msgid "credits"
+msgstr ""
+
+#: admin/views/section-dashboard.php:139
+msgid "never"
+msgstr ""
+
+#: admin/views/section-billing.php:73
+msgid "or $%d billed annually"
+msgstr ""
+
+#: admin/views/section-licenses.php:110
+msgid "this site"
+msgstr ""

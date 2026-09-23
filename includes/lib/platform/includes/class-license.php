@@ -2,13 +2,6 @@
 /**
  * Per-feature-plugin license lifecycle.
  *
- * Each registered feature plugin owns its own License instance keyed by
- * slug. Activation tells the central server which plugin we're activating
- * for; the issued site_token's `pid`/`pslug` claim binds it to that plugin.
- *
- * Status values: not_activated | active | expired | cancelled | past_due |
- *                seats_exhausted | bound_elsewhere | unknown
- *
  * @package Beky_Platform
  */
 
@@ -44,11 +37,11 @@ class License {
 	}
 
 	public function key(): string {
-		return (string) Multisite::get_migrated_option( $this->opt_key, '' );
+		return (string) Multisite::get_option( $this->opt_key, '' );
 	}
 
 	public function token(): string {
-		return (string) Multisite::get_migrated_option( $this->opt_token, '' );
+		return (string) Multisite::get_option( $this->opt_token, '' );
 	}
 
 	public function state(): array {
@@ -62,17 +55,27 @@ class License {
 			'renewal_at'   => 0,
 			'mbg_until'    => 0,
 			'credits'      => [
-				'granted'      => 0,
-				'used'         => 0,
-				'carried_over' => 0,
-				'topup'        => 0,
-				'period_end'   => 0,
+				'granted'         => 0,
+				'used'            => 0,
+				'carried_over'    => 0,
+				'topup'           => 0,
+				'period_end'      => 0,
+				// Per-seat figures. null (not 0) means the server has not sent
+				// them — an older server, or a state cached before this plugin
+				// understood seats. 0 would be indistinguishable from a seat
+				// that has genuinely run out.
+				'seat_limit'      => null,
+				'seat_used'       => null,
+				'seat_remaining'  => null,
+				'pool_used'       => null,
+				'pool_remaining'  => null,
+				'allocation_mode' => 'even',
 			],
 			'features'     => [],
 			'last_check'   => 0,
 			'last_message' => '',
 		];
-		$state = Multisite::get_migrated_option( $this->opt_state, [] );
+		$state = Multisite::get_option( $this->opt_state, [] );
 		if ( ! is_array( $state ) ) {
 			$state = [];
 		}
@@ -82,7 +85,7 @@ class License {
 	public function set_state( array $patch ): array {
 		$state               = array_replace_recursive( $this->state(), $patch );
 		$state['last_check'] = time();
-		Multisite::update_migrated_option( $this->opt_state, $state );
+		Multisite::update_option( $this->opt_state, $state );
 		return $state;
 	}
 
@@ -132,14 +135,68 @@ class License {
 			return;
 		}
 
-		$c    = $this->state()['credits'];
+		$remaining = max( 0, $remaining );
+		$c         = $this->state()['credits'];
+
+		// Prefer an explicit seat limit sent alongside the response — either in
+		// the body or the X-Seat-Limit header — over the cached one, so a limit
+		// the account owner just changed lands immediately.
+		$limit = null;
+		if ( isset( $data['seat_limit'] ) && is_numeric( $data['seat_limit'] ) ) {
+			$limit = (int) $data['seat_limit'];
+		} elseif ( isset( $headers['X-Seat-Limit'] ) && is_numeric( $headers['X-Seat-Limit'] ) ) {
+			$limit = (int) $headers['X-Seat-Limit'];
+		} elseif ( null !== ( $c['seat_limit'] ?? null ) ) {
+			$limit = (int) $c['seat_limit'];
+		}
+
+		if ( null !== $limit ) {
+			// `credits_remaining` is this seat's remaining, so `used` must be
+			// derived from the seat's limit. Deriving it from the licence-wide
+			// pool — what this method used to do — would overstate usage badly
+			// on any licence with more than one seat.
+			$seat_used = max( 0, $limit - $remaining );
+			$this->set_state( [
+				'credits' => [
+					'seat_limit'     => $limit,
+					'seat_used'      => $seat_used,
+					'seat_remaining' => $remaining,
+					// Kept coherent for views and older code paths that still
+					// read the flat `used`.
+					'used'           => $seat_used,
+				],
+			] );
+			return;
+		}
+
 		$pool = self::credits_pool( $c );
-		$used = max( 0, $pool - max( 0, $remaining ) );
+		$used = max( 0, $pool - $remaining );
 		$this->set_state( [
 			'credits' => [
 				'used' => $used,
 			],
 		] );
+	}
+
+	/** This seat's cap, or null when the server has not reported one. */
+	public function seat_limit(): ?int {
+		$c = $this->state()['credits'];
+		return null === ( $c['seat_limit'] ?? null ) ? null : (int) $c['seat_limit'];
+	}
+
+	/**
+	 * Credits this seat can still spend. Falls back to the licence-wide
+	 * remaining when the server has not sent seat figures.
+	 */
+	public function seat_remaining(): int {
+		$c = $this->state()['credits'];
+		if ( null === ( $c['seat_limit'] ?? null ) ) {
+			return $this->credits_remaining();
+		}
+		if ( null !== ( $c['seat_remaining'] ?? null ) ) {
+			return max( 0, (int) $c['seat_remaining'] );
+		}
+		return max( 0, (int) $c['seat_limit'] - (int) ( $c['seat_used'] ?? 0 ) );
 	}
 
 	public function activate( string $license_key, string $plugin_version ): array {
@@ -165,8 +222,8 @@ class License {
 			return $resp;
 		}
 
-		Multisite::update_migrated_option( $this->opt_key, $license_key );
-		Multisite::update_migrated_option( $this->opt_token, (string) ( $resp['data']['site_token'] ?? '' ) );
+		Multisite::update_option( $this->opt_key, $license_key );
+		Multisite::update_option( $this->opt_token, (string) ( $resp['data']['site_token'] ?? '' ) );
 		$this->absorb_data( $resp['data'] );
 		$this->logger->info( 'license activated', [ 'slug' => $this->slug, 'plan' => $resp['data']['plan'] ?? '' ] );
 
@@ -200,23 +257,52 @@ class License {
 	public function release(): array {
 		$token = $this->token();
 		if ( '' === $token ) {
-			// No active session — nothing to invalidate server-side. Treat
-			// as a local-only reset so the UI returns to its activate state.
-			$this->reset();
+			// No active session to invalidate server-side. Still leave a
+			// local "released" record so the admin sees what this site
+			// consumed and can remove the entry afterwards.
+			$this->mark_released( $this->state() );
 			return [ 'ok' => true, 'data' => [ 'released' => true ] ];
 		}
 		$resp = $this->api->post( 'license/release', [], $token );
 		if ( ! empty( $resp['ok'] ) ) {
-			// Wipe local state. The server has already moved the license
-			// to `released`; reactivating would require a new license key
-			// issued by operations.
-			$this->reset();
-			Multisite::update_migrated_option( $this->opt_state, [
-				'status'       => 'released',
-				'last_message' => __( 'License released by site administrator.', 'beky-cache-pilot' ),
-			] );
+			// The server has moved the license to `released`. Drop the
+			// credentials but keep a read-only record (plan + credits used)
+			// so the admin can review usage on the Licenses tab and then
+			// remove it via forget(), which returns the card to its
+			// activate state so a new license key can be entered.
+			$this->mark_released( $this->state() );
 		}
 		return $resp;
+	}
+
+	/**
+	 * Drop the license credentials but retain a read-only `released`
+	 * record (plan + credits used) for the admin to review. The raw key
+	 * and site_token are deleted; only the usage snapshot survives.
+	 *
+	 * @param array $prev The license state captured before release.
+	 */
+	private function mark_released( array $prev ): void {
+		Multisite::delete_option( $this->opt_key );
+		Multisite::delete_option( $this->opt_token );
+		Multisite::update_option( $this->opt_state, [
+			'status'       => 'released',
+			'plan'         => (string) ( $prev['plan'] ?? '' ),
+			'credits'      => is_array( $prev['credits'] ?? null ) ? $prev['credits'] : [],
+			'last_message' => __( 'License released by site administrator.', 'beky-cache-pilot' ),
+		] );
+	}
+
+	/**
+	 * Local-only removal of a released (or otherwise dead) license record.
+	 *
+	 * No server call — the seat was already freed by release(). This wipes
+	 * the retained usage snapshot and returns the card to `not_activated`
+	 * so a fresh license key can be entered without any block.
+	 */
+	public function forget(): array {
+		$this->reset();
+		return [ 'ok' => true, 'data' => [ 'removed' => true ] ];
 	}
 
 	public function validate(): array {
@@ -227,6 +313,10 @@ class License {
 		$resp = $this->api->post( 'license/validate', [], $token );
 		if ( $resp['ok'] ) {
 			$this->absorb_data( $resp['data'] );
+		} elseif ( $this->maybe_release_deleted( $resp ) ) {
+			// License row was removed on the server (admin deletion); the
+			// credentials have just been released locally. Nothing else to do.
+			return $resp;
 		} elseif ( 'token_expired' === ( $resp['error']['code'] ?? '' ) ) {
 			$this->set_state( [ 'status' => 'expired' ] );
 		}
@@ -245,11 +335,51 @@ class License {
 
 		if ( $resp['ok'] ) {
 			if ( ! empty( $resp['data']['site_token'] ) ) {
-				Multisite::update_migrated_option( $this->opt_token, (string) $resp['data']['site_token'] );
+				Multisite::update_option( $this->opt_token, (string) $resp['data']['site_token'] );
 			}
 			$this->absorb_data( $resp['data'] );
+		} else {
+			$this->maybe_release_deleted( $resp );
 		}
 		return $resp;
+	}
+
+	/**
+	 * Auto-release when the license no longer exists on the server.
+	 *
+	 * When an administrator deletes a license row from the central
+	 * database, the site_token this install still holds references a
+	 * license id that the server's pluginGuard can no longer find, so every
+	 * token-authed call (heartbeat / validate) comes back with
+	 * `license_invalid` ("License not found"). Left unhandled, the feature
+	 * plugin keeps its cached `active` state and keeps sending the dead
+	 * token on every heartbeat — an "active but unbacked" limbo that
+	 * conflicts with a fresh activation (the same key/site cannot be
+	 * re-bound while stale credentials linger).
+	 *
+	 * There is nothing to release server-side (the row is already gone), so
+	 * we release locally: wipe the stored key + site_token and return the
+	 * card to `not_activated` so the admin can enter a new key cleanly and
+	 * no plugin keeps using the removed license.
+	 *
+	 * @param array $resp Api_Client result for a token-authed call.
+	 * @return bool True if the license was auto-released.
+	 */
+	private function maybe_release_deleted( array $resp ): bool {
+		if ( ! empty( $resp['ok'] ) ) {
+			return false;
+		}
+		if ( 'license_invalid' !== ( $resp['error']['code'] ?? '' ) ) {
+			return false;
+		}
+		Multisite::delete_option( $this->opt_key );
+		Multisite::delete_option( $this->opt_token );
+		Multisite::update_option( $this->opt_state, [
+			'status'       => 'not_activated',
+			'last_message' => __( 'License was removed on the server and has been released from this site automatically.', 'beky-cache-pilot' ),
+		] );
+		$this->logger->warn( 'license auto-released: deleted on server', [ 'slug' => $this->slug ] );
+		return true;
 	}
 
 	public function release_other( string $license_key, string $site_id ): array {
@@ -269,7 +399,7 @@ class License {
 	public function reset(): void {
 		Multisite::delete_option( $this->opt_key );
 		Multisite::delete_option( $this->opt_token );
-		Multisite::update_migrated_option( $this->opt_state, [ 'status' => 'not_activated' ] );
+		Multisite::update_option( $this->opt_state, [ 'status' => 'not_activated' ] );
 	}
 
 	private function absorb_data( array $data ): void {
@@ -285,13 +415,25 @@ class License {
 			'features'   => is_array( $data['features'] ?? null ) ? $data['features'] : [],
 		];
 		if ( isset( $data['credits'] ) && is_array( $data['credits'] ) ) {
+			$c = $data['credits'];
+
 			$state['credits'] = [
-				'granted'      => (int) ( $data['credits']['granted'] ?? 0 ),
-				'used'         => (int) ( $data['credits']['used'] ?? 0 ),
-				'carried_over' => (int) ( $data['credits']['carried_over'] ?? 0 ),
-				'topup'        => (int) ( $data['credits']['topup'] ?? 0 ),
-				'period_end'   => (int) ( $data['credits']['period_end'] ?? 0 ),
+				'granted'      => (int) ( $c['granted'] ?? 0 ),
+				'used'         => (int) ( $c['used'] ?? 0 ),
+				'carried_over' => (int) ( $c['carried_over'] ?? 0 ),
+				'topup'        => (int) ( $c['topup'] ?? 0 ),
+				'period_end'   => (int) ( $c['period_end'] ?? 0 ),
 			];
+
+			// Per-seat block. `isset()` rather than `?? 0` on purpose: a server
+			// that does not send these is a different situation from a seat
+			// that has 0 credits left, and the views need to tell them apart.
+			$state['credits']['seat_limit']      = isset( $c['seat_limit'] )     ? (int) $c['seat_limit']     : null;
+			$state['credits']['seat_used']       = isset( $c['seat_used'] )      ? (int) $c['seat_used']      : null;
+			$state['credits']['seat_remaining']  = isset( $c['seat_remaining'] ) ? (int) $c['seat_remaining'] : null;
+			$state['credits']['pool_used']       = isset( $c['pool_used'] )      ? (int) $c['pool_used']      : null;
+			$state['credits']['pool_remaining']  = isset( $c['pool_remaining'] ) ? (int) $c['pool_remaining'] : null;
+			$state['credits']['allocation_mode'] = (string) ( $c['allocation_mode'] ?? 'even' );
 		}
 		$this->set_state( $state );
 	}

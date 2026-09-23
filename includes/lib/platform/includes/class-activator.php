@@ -16,8 +16,10 @@ if ( class_exists( 'Beky\Platform\Activator' ) ) {
 class Activator {
 
 	public static function activate(): void {
+		// One-time migration of pre-rebrand orthoplex_* storage to beky_*.
 		Legacy_Bridge::migrate_storage();
 
+		// Site UUID — generated once, shared across all plugins.
 		if ( ! Multisite::get_migrated_option( 'beky_site_id' ) ) {
 			Multisite::update_migrated_option( 'beky_site_id', wp_generate_uuid4() );
 		}

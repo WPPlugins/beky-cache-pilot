@@ -3,7 +3,7 @@
  * Plugin Name: Beky Cache Pilot
  * Plugin URI: https://beky.io/plugins-and-pricing/beky-cache-plugin
  * Description: Safe WordPress caching for builders and stores — compatibility-first page cache, optimization, and performance diagnostics for Elementor, Divi, Bricks, Beaver Builder, and WooCommerce.
- * Version: 1.0.1
+ * Version: 1.0.2
  * Requires at least: 6.3
  * Requires PHP: 7.4
  *
@@ -20,7 +20,7 @@ if ( defined( 'BEKY_CACHEPILOT_VERSION' ) ) {
 	return;
 }
 
-define( 'BEKY_CACHEPILOT_VERSION',  '1.0.1' );
+define( 'BEKY_CACHEPILOT_VERSION',  '1.0.2' );
 define( 'BEKY_CACHEPILOT_FILE',     __FILE__ );
 define( 'BEKY_CACHEPILOT_DIR',      plugin_dir_path( __FILE__ ) );
 define( 'BEKY_CACHEPILOT_URL',      plugin_dir_url( __FILE__ ) );
@@ -64,13 +64,17 @@ add_action(
 				'name'             => 'Cache Pilot',
 				'version'          => BEKY_CACHEPILOT_VERSION,
 				'file'             => BEKY_CACHEPILOT_FILE,
-				'menu_label'       => __( 'Cache Pilot', 'beky-cache-pilot' ),
+				// Callables, not translated strings: this runs on `plugins_loaded`,
+				// before `init`, so translating here trips WordPress 6.7+'s
+				// _load_textdomain_just_in_time notice. The platform resolves
+				// them when the label is rendered.
+				'menu_label'       => static fn() => __( 'Cache Pilot', 'beky-cache-pilot' ),
 				'menu_icon'        => 'dashicons-performance',
 				'menu_icon_url'    => \Beky\CachePilot\Admin\AdminMenuIcon::getIcon( BEKY_CACHEPILOT_FILE ),
 				'requires_license' => false,
 				'sections'         => [
 					'cache' => [
-						'label' => __( 'Cache Pilot', 'beky-cache-pilot' ),
+						'label' => static fn() => __( 'Cache Pilot', 'beky-cache-pilot' ),
 						'view'  => BEKY_CACHEPILOT_DIR . 'admin/views/section-cache.php',
 					],
 				],

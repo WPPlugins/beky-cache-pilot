@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Assets;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Detects third-party script URLs by comparing hosts to the current WordPress site.
  */

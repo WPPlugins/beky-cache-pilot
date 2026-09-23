@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Audit;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Assets\Images\AttachmentImageHelper;
 
 /**

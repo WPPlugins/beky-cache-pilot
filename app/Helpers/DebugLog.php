@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Helpers;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * WP_DEBUG-gated diagnostic logging via WordPress debug.log.
  */

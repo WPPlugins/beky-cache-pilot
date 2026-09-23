@@ -1,14 +1,6 @@
 <?php
 /**
- * WordPress multisite (network) helpers.
- *
- * When the platform plugin is network-activated on a WP multisite, every
- * subsite shares one license + one site_id. We store license/settings/
- * token in network options instead of per-site options so the network
- * admin manages the subscription centrally.
- *
- * When activated per-subsite (not network), behaviour is identical to a
- * single-site WordPress.
+ * WordPress multisite (network) helpers for Beky Platform.
  *
  * @package Beky_Platform
  */
@@ -58,9 +50,13 @@ class Multisite {
 	}
 
 	/**
-	 * Read a migrated option: `beky_*` key first, then a legacy pre-Beky key when present.
+	 * Read an option preferring the `beky_*` key, falling back to the legacy
+	 * pre-rebrand key when the new one is absent. On a hit via the legacy key
+	 * the value is copied forward so subsequent reads use the new key.
 	 *
-	 * @param mixed $default Default when neither key exists.
+	 * @param string $key     Beky-prefixed option name.
+	 * @param mixed  $default Default when neither key exists.
+	 * @return mixed
 	 */
 	public static function get_migrated_option( string $key, $default = false ) {
 		$sentinel = new \stdClass();
@@ -108,12 +104,34 @@ class Multisite {
 		if ( ! current_user_can( 'activate_plugins' ) ) {
 			return;
 		}
+
+		$user_id = get_current_user_id();
+		if ( $user_id && get_user_meta( $user_id, 'beky_dismiss_subsite_notice', true ) ) {
+			return;
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified immediately below when present.
+		if (
+			$user_id
+			&& isset( $_GET['beky_dismiss_subsite_notice'], $_GET['_wpnonce'] )
+			&& wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ), 'beky_dismiss_subsite_notice' )
+		) {
+			update_user_meta( $user_id, 'beky_dismiss_subsite_notice', '1' );
+			return;
+		}
+
+		$dismiss_url = wp_nonce_url(
+			add_query_arg( 'beky_dismiss_subsite_notice', '1' ),
+			'beky_dismiss_subsite_notice'
+		);
 		printf(
-			'<div class="notice notice-warning"><p>%s</p></div>',
+			'<div class="notice notice-warning is-dismissible"><p>%s <a href="%s">%s</a></p></div>',
 			esc_html__(
 				'Beky Platform is running per-subsite on a multisite network. For best results, deactivate it here and network-activate it from the Network Admin → Plugins screen, then add a single license at the network level.',
 				'beky-cache-pilot'
-			)
+			),
+			esc_url( $dismiss_url ),
+			esc_html__( 'Dismiss', 'beky-cache-pilot' )
 		);
 	}
 }

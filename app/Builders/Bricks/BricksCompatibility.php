@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Builders\Bricks;
 
+defined( 'ABSPATH' ) || exit;
+
 class BricksCompatibility
 {
     public function initialize(): void

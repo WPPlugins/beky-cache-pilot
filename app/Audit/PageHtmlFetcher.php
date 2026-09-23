@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Audit;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Fetches public HTML for admin-side diagnostics (never runs on front-end requests).
  */

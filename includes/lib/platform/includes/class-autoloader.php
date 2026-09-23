@@ -17,6 +17,26 @@ class Autoloader {
 
 	public static function register(): void {
 		spl_autoload_register( [ __CLASS__, 'load' ] );
+		spl_autoload_register( [ __CLASS__, 'load_legacy_alias' ] );
+	}
+
+	/**
+	 * Back-compat: resolve legacy Orthoplex\Platform\* class names to their
+	 * Beky\Platform\* equivalents for feature plugins built before the rebrand
+	 * (orthoplex-ai-blog, orthoplex-atlas, orthoplex-newsroom). Safe to remove
+	 * once every feature plugin embeds a Beky-era platform library.
+	 *
+	 * @param string $class Fully-qualified class name being autoloaded.
+	 */
+	public static function load_legacy_alias( string $class ): void {
+		$legacy_prefix = 'Orthoplex\\Platform\\';
+		if ( strncmp( $class, $legacy_prefix, strlen( $legacy_prefix ) ) !== 0 ) {
+			return;
+		}
+		$target = 'Beky\\Platform\\' . substr( $class, strlen( $legacy_prefix ) );
+		if ( class_exists( $target ) || interface_exists( $target ) || trait_exists( $target ) ) {
+			class_alias( $target, $class );
+		}
 	}
 
 	public static function load( string $class ): void {

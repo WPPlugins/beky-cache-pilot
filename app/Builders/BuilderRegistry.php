@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Builders;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Describes known page builders and their installation state for the admin dashboard.
  */

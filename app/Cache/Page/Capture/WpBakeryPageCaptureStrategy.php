@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Cache\Page\Capture;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * WP Bakery flushes nested buffers before shutdown. Accumulate every chunk while
  * passing output through so Smart Slider 3 can inject head assets normally.

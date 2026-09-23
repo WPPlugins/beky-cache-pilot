@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Admin;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Registers the Beky Cache Pilot top-level menu and submenu pages.
  */

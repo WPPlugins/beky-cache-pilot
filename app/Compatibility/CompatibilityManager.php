@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Compatibility;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Builders\BuilderDetector;
 use Beky\CachePilot\Builders\Elementor\ElementorCompatibility;
 use Beky\CachePilot\Builders\Divi\DiviCompatibility;

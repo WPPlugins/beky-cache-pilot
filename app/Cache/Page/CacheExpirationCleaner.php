@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Cache\Page;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Helpers\DebugLog;
 use Beky\CachePilot\Helpers\Filesystem;
 

@@ -2,11 +2,6 @@
 /**
  * Platform DI container — replaces v0's Plugin class.
  *
- * Owns shared singletons and the per-feature service map. Feature plugins
- * call register() on plugins_loaded(10+); the platform creates per-slug
- * License/Settings/Updater/Settings_Sync/Credits services and wires them
- * into the admin shell, REST namespace, and update hooks.
- *
  * @package Beky_Platform
  */
 
@@ -18,6 +13,12 @@ if ( class_exists( 'Beky\Platform\Platform' ) ) {
 	return;
 }
 
+/**
+ * Owns shared singletons and the per-feature service map. Feature plugins
+ * call register() on plugins_loaded(10+); the platform creates per-slug
+ * License/Settings/Settings_Sync/Credits services and wires them into the
+ * admin shell and REST namespace.
+ */
 final class Platform {
 
 	private static ?Platform $instance = null;
@@ -58,7 +59,12 @@ final class Platform {
 		}
 		$this->booted = true;
 
-		Legacy_Bridge::migrate_storage();
+		// Migrate any pre-rebrand orthoplex_* storage forward, once per site
+		// (guarded so we don't run the options/postmeta LIKE scan every request).
+		if ( '1' !== (string) Multisite::get_option( 'beky_platform_legacy_migrated', '' ) ) {
+			Legacy_Bridge::migrate_storage();
+			Multisite::update_option( 'beky_platform_legacy_migrated', '1' );
+		}
 
 		// phpcs:ignore PluginCheck.CodeAnalysis.DiscouragedFunctions.load_plugin_textdomainFound -- Required for self-hosted Beky plugins outside WordPress.org.
 		load_plugin_textdomain(
@@ -88,12 +94,10 @@ final class Platform {
 
 		if ( $feature->requires_license ) {
 			$license       = new License( $feature->slug, $this->api, $this->logger );
-			$updater       = new Updater( $feature, $this->api, $license );
 			$settings_sync = new Settings_Sync( $feature->slug, $settings, $this->api, $license, $this->logger );
 			$credits       = new Credits( $feature->slug, $license );
 
 			$services['license']       = $license;
-			$services['updater']       = $updater;
 			$services['settings_sync'] = $settings_sync;
 			$services['credits']       = $credits;
 		}
@@ -131,12 +135,6 @@ final class Platform {
 	public function wire_features(): void {
 		foreach ( $this->registry->all() as $feature ) {
 			if ( $feature->requires_license ) {
-				/** @var Updater $updater */
-				$updater = $this->registry->service( $feature->slug, 'updater' );
-				if ( $updater instanceof Updater ) {
-					$updater->register();
-				}
-
 				/** @var Settings_Sync $sync */
 				$sync = $this->registry->service( $feature->slug, 'settings_sync' );
 				if ( $sync instanceof Settings_Sync ) {
@@ -201,13 +199,12 @@ final class Platform {
 
 	/**
 	 * Short display name for admin UI (Licenses cards, etc.).
-	 * Strips a legacy vendor prefix from catalogue rows.
+	 * Strips a legacy "Beky " prefix from catalogue rows.
 	 */
 	public static function display_plugin_name( string $name ): string {
-		foreach ( [ 'Beky ' ] as $prefix ) {
-			if ( 0 === strpos( $name, $prefix ) ) {
-				return substr( $name, strlen( $prefix ) );
-			}
+		$prefix = 'Beky ';
+		if ( str_starts_with( $name, $prefix ) ) {
+			return substr( $name, strlen( $prefix ) );
 		}
 		return $name;
 	}
@@ -275,10 +272,10 @@ final class Platform {
 	}
 
 	public static function site_id(): string {
-		$id = Multisite::get_migrated_option( 'beky_site_id' );
+		$id = Multisite::get_option( 'beky_site_id' );
 		if ( ! $id ) {
 			$id = wp_generate_uuid4();
-			Multisite::update_migrated_option( 'beky_site_id', $id );
+			Multisite::update_option( 'beky_site_id', $id );
 		}
 		return (string) $id;
 	}

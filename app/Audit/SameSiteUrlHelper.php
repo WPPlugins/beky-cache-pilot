@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Audit;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Determines whether a URL belongs to the current WordPress site.
  */

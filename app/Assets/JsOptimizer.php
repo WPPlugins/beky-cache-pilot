@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Assets;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Defers eligible registered scripts (never jQuery or its dependents). Inline scripts are never modified.
  * With {@see AssetSettings::isJsDelayedEnabled()}, only handles listed in {@see beky_cachepilot_assets_delayed_script_handles} receive defer.

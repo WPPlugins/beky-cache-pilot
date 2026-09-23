@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Builders\Elementor;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Light-touch compatibility: keep Elementor scripts/styles predictable (no delayed execution),
  * and signal future Optimizer passes to leave Elementor assets alone.

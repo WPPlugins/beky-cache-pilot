@@ -32,7 +32,16 @@ class REST {
 	}
 
 	public function register_routes(): void {
-		$cap_admin = function () { return current_user_can( 'manage_options' ); };
+		// Most endpoints back the Beky admin UI, which is visible to
+		// non-admin users (editors, authors). Lower the gate on
+		// read-only / non-destructive routes to `edit_posts` so the
+		// menu works for them. Settings save, licensing mutations, and
+		// billing require the platform's admin capability (sitewide
+		// plugin config) — `manage_network_options` when network-active
+		// on multisite, `manage_options` otherwise, so a single-site
+		// admin can't trigger network-wide billing/license actions.
+		$cap_user  = function () { return current_user_can( 'edit_posts' ); };
+		$cap_admin = function () { return current_user_can( Multisite::required_capability() ); };
 
 		register_rest_route( self::NS, '/state', [
 			'methods'             => 'GET',
@@ -46,6 +55,17 @@ class REST {
 			'permission_callback' => $cap_admin,
 		] );
 
+		// Read-only sibling of /credits for the topbar. Available to any
+		// `edit_posts` user because per-seat limits are precisely what an
+		// author or editor needs to see — and unlike /credits it serves the
+		// cached state rather than heartbeating every active plugin, which
+		// matters when the editor refreshes it after every AI call.
+		register_rest_route( self::NS, '/seat-credits', [
+			'methods'             => 'GET',
+			'callback'            => [ $this, 'seat_credits' ],
+			'permission_callback' => $cap_user,
+		] );
+
 		register_rest_route( self::NS, '/plugins/(?P<slug>[a-z0-9\-]+)/settings', [
 			'methods'             => 'POST',
 			'callback'            => [ $this, 'save_settings' ],
@@ -55,7 +75,7 @@ class REST {
 		register_rest_route( self::NS, '/plugins/(?P<slug>[a-z0-9\-]+)/license/activate', [
 			'methods'             => 'POST',
 			'callback'            => [ $this, 'license_activate' ],
-			'permission_callback' => $cap_admin,
+			'permission_callback' => $cap_user,
 		] );
 		// Deactivate / release-other are the only destructive license
 		// operations a logged-in WP user could attempt and they must
@@ -81,12 +101,23 @@ class REST {
 			'callback'            => [ $this, 'license_release' ],
 			'permission_callback' => $cap_admin,
 		] );
+		// Local-only removal of a released license record. No server call —
+		// it just clears the retained usage snapshot so a new key can be
+		// entered. Admin-only, matching the other destructive operations.
+		register_rest_route( self::NS, '/plugins/(?P<slug>[a-z0-9\-]+)/license/remove', [
+			'methods'             => 'POST',
+			'callback'            => [ $this, 'license_remove' ],
+			'permission_callback' => $cap_admin,
+		] );
 		register_rest_route( self::NS, '/plugins/(?P<slug>[a-z0-9\-]+)/license/heartbeat', [
 			'methods'             => 'POST',
 			'callback'            => [ $this, 'license_heartbeat' ],
 			'permission_callback' => $cap_admin,
 		] );
 
+		// Pull can overwrite local plugin settings with whatever the server
+		// returns (settings_sync()->pull() calls Settings::save()), so this
+		// needs the same admin gate as the direct /settings save route above.
 		register_rest_route( self::NS, '/plugins/(?P<slug>[a-z0-9\-]+)/settings/sync/(?P<dir>pull|push)', [
 			'methods'             => 'POST',
 			'callback'            => [ $this, 'settings_sync' ],
@@ -116,13 +147,10 @@ class REST {
 			'callback'            => [ $this, 'logs' ],
 			'permission_callback' => $cap_admin,
 		] );
-		// Clearing logs is an admin action.
-		register_rest_route( self::NS, '/logs', [
-			'methods'             => 'DELETE',
-			'callback'            => [ $this, 'logs_clear' ],
-			'permission_callback' => $cap_admin,
-		] );
 
+		// Account-wide audit trail (spans every site under the account, not
+		// just this one — see audit_proxy() below), so it gets the same
+		// admin-only gate as /logs.
 		register_rest_route( self::NS, '/audit', [
 			'methods'             => 'GET',
 			'callback'            => [ $this, 'audit_proxy' ],
@@ -135,7 +163,7 @@ class REST {
 				Onboarding::dismiss();
 				return rest_ensure_response( [ 'ok' => true ] );
 			},
-			'permission_callback' => $cap_admin,
+			'permission_callback' => $cap_user,
 		] );
 	}
 
@@ -143,6 +171,52 @@ class REST {
 		return rest_ensure_response( [
 			'ok'   => true,
 			'data' => Credits_Sync::sync_all_active(),
+		] );
+	}
+
+	/**
+	 * Per-seat credit figures from the cached licence state — no network I/O.
+	 * The heartbeat paths (admin page loads, cron, post-AI-call hooks) keep
+	 * that cache fresh.
+	 */
+	public function seat_credits(): \WP_REST_Response {
+		$platform = Platform::instance();
+		$plugins  = [];
+		$total    = 0;
+		$limit    = 0;
+
+		foreach ( $platform->registry->all() as $feature ) {
+			if ( ! $feature->requires_license ) {
+				continue;
+			}
+			$license = $platform->registry->service( $feature->slug, 'license' );
+			if ( ! $license instanceof License || ! $license->is_active() ) {
+				continue;
+			}
+			$credits = $platform->registry->service( $feature->slug, 'credits' );
+			if ( ! $credits instanceof Credits ) {
+				continue;
+			}
+			$summary = $credits->seat_summary();
+			$plugins[ $feature->slug ] = [
+				'remaining'       => (int) $summary['remaining'],
+				'used'            => (int) $summary['used'],
+				'total'           => (int) $summary['total'],
+				'percent_used'    => (int) $summary['percent_used'],
+				'is_seat'         => (bool) ( $summary['is_seat'] ?? false ),
+				'allocation_mode' => (string) ( $summary['allocation_mode'] ?? 'even' ),
+			];
+			$total += (int) $summary['used'];
+			$limit += (int) $summary['total'];
+		}
+
+		return rest_ensure_response( [
+			'ok'   => true,
+			'data' => [
+				'total_credits' => $total,
+				'total_limit'   => $limit,
+				'plugins'       => $plugins,
+			],
 		] );
 	}
 
@@ -215,7 +289,16 @@ class REST {
 		$license = $this->platform->license_for( $slug );
 		if ( ! $license ) { return $this->not_found( $slug ); }
 		/** @var License $license */
-		return rest_ensure_response( $license->deactivate() );
+		$result = $license->deactivate();
+		/**
+		 * Fires after a feature-plugin license is deactivated locally.
+		 * deactivate() always clears local credentials.
+		 *
+		 * @param string $slug   The feature-plugin slug (e.g. 'ai-blog').
+		 * @param array  $result The raw deactivate() response array.
+		 */
+		do_action( 'beky_platform_license_deactivated', $slug, $result );
+		return rest_ensure_response( $result );
 	}
 
 	public function license_release( \WP_REST_Request $req ): \WP_REST_Response {
@@ -223,7 +306,33 @@ class REST {
 		$license = $this->platform->license_for( $slug );
 		if ( ! $license ) { return $this->not_found( $slug ); }
 		/** @var License $license */
-		return rest_ensure_response( $license->release() );
+		$result = $license->release();
+		if ( ! empty( $result['ok'] ) ) {
+			/**
+			 * Fires after a feature-plugin license is released.
+			 *
+			 * @param string $slug   The feature-plugin slug (e.g. 'ai-blog').
+			 * @param array  $result The raw release() response array.
+			 */
+			do_action( 'beky_platform_license_deactivated', $slug, $result );
+		}
+		return rest_ensure_response( $result );
+	}
+
+	public function license_remove( \WP_REST_Request $req ): \WP_REST_Response {
+		$slug    = (string) $req->get_param( 'slug' );
+		$license = $this->platform->license_for( $slug );
+		if ( ! $license ) { return $this->not_found( $slug ); }
+		/** @var License $license */
+		$result = $license->forget();
+		/**
+		 * Fires after a feature-plugin license record is removed locally.
+		 *
+		 * @param string $slug   The feature-plugin slug (e.g. 'ai-blog').
+		 * @param array  $result The raw forget() response array.
+		 */
+		do_action( 'beky_platform_license_deactivated', $slug, $result );
+		return rest_ensure_response( $result );
 	}
 
 	public function license_release_other( \WP_REST_Request $req ): \WP_REST_Response {
@@ -295,11 +404,6 @@ class REST {
 
 	public function logs(): \WP_REST_Response {
 		return rest_ensure_response( [ 'ok' => true, 'data' => $this->platform->logger->all() ] );
-	}
-
-	public function logs_clear(): \WP_REST_Response {
-		$this->platform->logger->clear();
-		return rest_ensure_response( [ 'ok' => true ] );
 	}
 
 	/**

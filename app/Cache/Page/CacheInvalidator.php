@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Cache\Page;
 
+defined( 'ABSPATH' ) || exit;
+
 class CacheInvalidator
 {
     private CacheManager $cacheManager;
@@ -21,8 +23,14 @@ class CacheInvalidator
         add_action( 'transition_post_status', [ $this, 'onTransitionPostStatus' ], 10, 3 );
         add_action( 'wp_update_nav_menu', [ $this, 'purgeAllCaches' ], 10, 0 );
         add_action( 'wp_delete_nav_menu', [ $this, 'purgeAllCaches' ], 10, 0 );
-        add_action( 'switch_theme', [ $this, 'purgeAllCaches' ], 10, 0 );
+        add_action( 'switch_theme', [ $this, 'purgeAllAndWarmAfterStyleChange' ], 10, 0 );
         add_action( 'update_option_permalink_structure', [ $this, 'purgeAllCaches' ], 10, 0 );
+        add_action( 'customize_save_after', [ $this, 'purgeAllAndWarmAfterStyleChange' ], 10, 0 );
+        add_action( 'save_post_custom_css', [ $this, 'purgeAllAndWarmAfterStyleChange' ], 10, 0 );
+        add_action( 'elementor/core/files/clear_cache', [ $this, 'purgeAllAndWarmAfterStyleChange' ], 10, 0 );
+        add_action( 'fl_builder_cache_cleared', [ $this, 'purgeAllAndWarmAfterStyleChange' ], 10, 0 );
+        add_action( 'vc_after_save', [ $this, 'purgeAllAndWarmAfterStyleChange' ], 10, 0 );
+        add_action( 'update_option_beky_cachepilot_settings', [ $this, 'onSettingsUpdated' ], 10, 2 );
     }
 
     /**
@@ -78,6 +86,76 @@ class CacheInvalidator
     public function purgeAllCaches(): void
     {
         $this->cacheManager->purgeAll();
+    }
+
+    /**
+     * Purge HTML + mirrored assets, then warm pages so fresh CSS/JS/images/fonts are re-cached.
+     */
+    public function purgeAllAndWarmAfterStyleChange(): void
+    {
+        $this->purgeAllCaches();
+
+        if ( null === $this->warmer || ! $this->cacheManager->getConfig()->isEnabled() ) {
+            return;
+        }
+
+        if ( ! $this->cacheManager->getConfig()->isWarmingEnabled() ) {
+            return;
+        }
+
+        $limit = (int) apply_filters( 'beky_cachepilot_cache_warm_scheduled_limit', 25 );
+        $this->warmer->warmAll( max( 1, $limit ) );
+    }
+
+    /**
+     * @param mixed $oldValue
+     * @param mixed $newValue
+     */
+    public function onSettingsUpdated( $oldValue, $newValue ): void
+    {
+        if ( ! is_array( $oldValue ) ) {
+            $oldValue = [];
+        }
+
+        if ( ! is_array( $newValue ) ) {
+            return;
+        }
+
+        $oldEnabled = isset( $oldValue['font_display_swap_enabled'] )
+            ? (bool) $oldValue['font_display_swap_enabled']
+            : true;
+        $newEnabled = isset( $newValue['font_display_swap_enabled'] )
+            ? (bool) $newValue['font_display_swap_enabled']
+            : true;
+
+        if ( $oldEnabled === $newEnabled && ! $this->elementorBgVideoClsSettingsChanged( $oldValue, $newValue ) ) {
+            return;
+        }
+
+        $this->purgeAllAndWarmAfterStyleChange();
+    }
+
+    /**
+     * @param array<string, mixed> $oldValue
+     * @param array<string, mixed> $newValue
+     */
+    private function elementorBgVideoClsSettingsChanged( array $oldValue, array $newValue ): bool
+    {
+        $keys = [
+            'elementor_bg_video_cls_enabled',
+            'elementor_bg_video_cls_min_height',
+            'elementor_bg_video_cls_use_aspect_ratio',
+        ];
+
+        foreach ( $keys as $key ) {
+            $old = $oldValue[ $key ] ?? null;
+            $new = $newValue[ $key ] ?? null;
+            if ( $old !== $new ) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function invalidatePost( int $postId ): void

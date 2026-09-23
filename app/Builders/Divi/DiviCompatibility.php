@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Builders\Divi;
 
+defined( 'ABSPATH' ) || exit;
+
 class DiviCompatibility
 {
     public function initialize(): void

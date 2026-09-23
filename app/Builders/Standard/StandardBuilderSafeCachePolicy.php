@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Builders\Standard;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Cache\Page\CacheBypass;
 use Beky\CachePilot\Contracts\PageBuilderCachePolicyInterface;
 use Beky\CachePilot\Helpers\DebugLog;

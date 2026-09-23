@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Builders\Standard;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Sets no-cache signals only while a standard page builder editor session is active.
  */

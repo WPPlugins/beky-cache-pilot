@@ -9,6 +9,9 @@ defined( 'ABSPATH' ) || exit;
 
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- View template variables.
 
+use Beky\Platform\Admin;
+use Beky\Platform\License;
+
 $plugins    = $platform->licenses_page_plugins();
 $any_active = false;
 
@@ -55,7 +58,68 @@ $card_partial = BEKY_PLATFORM_DIR . 'admin/views/partials/license-card.php';
 			foreach ( $plugins as $p ) {
 				if ( is_readable( $card_partial ) ) {
 					include $card_partial;
+					continue;
 				}
+
+				$slug    = (string) ( $p['slug'] ?? '' );
+				$license = $slug ? $platform->license_for( $slug ) : null;
+				if ( ! $license ) {
+					continue;
+				}
+
+				$state     = $license->state();
+				$status    = (string) ( $state['status'] ?? 'not_activated' );
+				$is_active = 'active' === $status;
+				$key       = $license->key();
+				$marketing = (string) ( $p['marketing_url'] ?? '' );
+				if ( '' === $marketing && method_exists( Admin::class, 'pricing_url' ) ) {
+					$marketing = Admin::pricing_url( $slug );
+				}
+				if ( '' === $marketing ) {
+					$marketing = 'https://beky.io/plugins/' . rawurlencode( $slug );
+				}
+				?>
+				<div class="oab-card opl-license-card opl-tone-is-warn" data-license-card="<?php echo esc_attr( $slug ); ?>">
+					<div class="opl-license-head">
+						<div class="opl-license-identity">
+							<span class="opl-license-badge" aria-hidden="true"><?php echo esc_html( strtoupper( substr( (string) ( $p['name'] ?? $slug ), 0, 1 ) ) ); ?></span>
+							<div class="opl-license-meta-head">
+								<h2 class="opl-license-title">
+									<?php echo esc_html( (string) ( $p['name'] ?? $slug ) ); ?>
+									<?php if ( ! empty( $p['version'] ) ) : ?>
+										<span class="oab-muted oab-text-xs">v<?php echo esc_html( (string) $p['version'] ); ?></span>
+									<?php endif; ?>
+								</h2>
+							</div>
+						</div>
+						<div class="oab-pill <?php echo $is_active ? 'is-ok' : 'is-warn'; ?>">
+							<span class="oab-dot"></span><?php echo esc_html( Admin::status_label( $status ) ); ?>
+						</div>
+					</div>
+					<div class="opl-license-toolbar">
+						<input
+							type="text"
+							class="opl-license-key-input"
+							data-license-input="<?php echo esc_attr( $slug ); ?>"
+							placeholder="OAB-XXXX-XXXX-XXXX"
+							value="<?php echo esc_attr( $is_active ? License::mask_key( $key ) : $key ); ?>"
+							<?php echo $is_active ? 'disabled readonly' : ''; ?>
+							autocomplete="off"
+							spellcheck="false"
+						>
+						<div class="opl-license-actions">
+							<?php if ( ! $is_active ) : ?>
+								<button type="button" class="oab-btn oab-btn-primary" data-license-activate="<?php echo esc_attr( $slug ); ?>">
+									<?php esc_html_e( 'Activate', 'beky-cache-pilot' ); ?>
+								</button>
+							<?php endif; ?>
+							<a class="oab-btn" href="<?php echo esc_url( $marketing ); ?>" target="_blank" rel="noopener noreferrer">
+								<?php esc_html_e( 'Get license', 'beky-cache-pilot' ); ?>
+							</a>
+						</div>
+					</div>
+				</div>
+				<?php
 			}
 			?>
 		</div>

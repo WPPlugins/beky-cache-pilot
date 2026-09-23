@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Admin;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Builders\BuilderDetector;
 use Beky\CachePilot\Cache\Page\CacheManager as PageCacheManager;
 use Beky\CachePilot\Contracts\SettingsSanitizerInterface;
@@ -29,17 +31,18 @@ final class AdminNotices
 
     public function register(): void
     {
-        add_action( 'admin_notices', [ $this, 'output' ] );
+        // Guideline 11: rendered from inside the Cache Pilot page shell
+        // (AdminPageRenderer), never on the global admin notice hook, so these
+        // notices cannot appear on core or third-party screens.
+        add_action( AdminPageRenderer::NOTICES_HOOK, [ $this, 'output' ] );
     }
 
     public function output(): void
     {
+        // No screen check needed: NOTICES_HOOK only fires inside the Cache Pilot
+        // page shell, which covers both the standalone menu and the Beky
+        // platform screen (whose screen id isn't in AdminMenu::screenIds()).
         if ( ! current_user_can( 'manage_options' ) ) {
-            return;
-        }
-
-        $screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-        if ( ! AdminMenu::isBekyCachePilotScreen( $screen ) ) {
             return;
         }
 

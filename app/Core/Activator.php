@@ -2,8 +2,11 @@
 
 namespace Beky\CachePilot\Core;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Cache\Page\CacheStorage;
 use Beky\CachePilot\Helpers\StoragePaths;
+use Beky\CachePilot\Intelligence\Schema;
 
 class Activator
 {
@@ -16,6 +19,7 @@ class Activator
         self::migrateLegacySettings();
         self::migrateLegacyCronHooks();
         self::ensureStorageDirectories();
+        Schema::install();
         flush_rewrite_rules();
     }
 

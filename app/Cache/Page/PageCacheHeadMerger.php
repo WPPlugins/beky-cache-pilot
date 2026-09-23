@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Cache\Page;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Merges richer head assets into a primary HTML capture without replacing its body.
  */

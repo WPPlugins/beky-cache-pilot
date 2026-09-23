@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Assets\Images;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Resolves attachment metadata, srcset, and best-fit sizes from the WordPress media library.
  */

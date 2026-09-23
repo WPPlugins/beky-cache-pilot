@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Assets\Lcp;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Site-aware hero / LCP image detection (Elementor, Divi, Bricks, WooCommerce, WordPress core).
  */
@@ -377,11 +379,7 @@ final class HeroImageDetector
             }
         }
 
-        if ( false !== strpos( $lower, 'loading=' ) && false === strpos( $lower, 'loading="eager"' ) && false === strpos( $lower, "loading='eager'" ) ) {
-            if ( false === strpos( $lower, 'elementor' ) && false === strpos( $lower, 'wp-post-image' ) ) {
-                return null;
-            }
-        }
+        // Previously skipped loading=lazy heroes unless Elementor/wp-post-image; LCP pass upgrades them.
 
         if ( false === preg_match( '/\bsrc\s*=\s*["\']([^"\']+)["\']/i', $attrs, $srcMatch ) ) {
             return null;

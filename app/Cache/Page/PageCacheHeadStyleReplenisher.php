@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Cache\Page;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Re-injects enqueued stylesheet tags when builder output buffers drop part of wp_head.
  */

@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Helpers;
 
+defined( 'ABSPATH' ) || exit;
+
 class Logger
 {
     private string $logFile;

@@ -14,11 +14,10 @@ defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
 global $wpdb;
 
+// Platform-wide options.
 $options = [
 	'beky_site_id',
 	'beky_log',
-	'beky_platform_db_version',
-	'beky_onboarding_dismissed',
 ];
 foreach ( $options as $opt ) {
 	delete_option( $opt );
@@ -28,7 +27,18 @@ foreach ( $options as $opt ) {
 delete_transient( 'beky_platform_just_activated' );
 wp_clear_scheduled_hook( 'beky_platform_license_check' );
 
-$legacy_prefix = (string) base64_decode( 'b3J0aG9wbGV4Xw==', true );
+// Best-effort cleanup of any orphaned per-plugin options if those plugins
+// uninstall.php weren't run for whatever reason.
+$rows = $wpdb->get_col(
+	"SELECT option_name FROM {$wpdb->options}
+	  WHERE option_name LIKE 'beky\\_%'"
+);
+foreach ( (array) $rows as $name ) {
+	delete_option( $name );
+}
+
+// Best-effort cleanup of any pre-rebrand orphaned options/schedules.
+$legacy_prefix = 'orthoplex_';
 if ( '' !== $legacy_prefix ) {
 	wp_clear_scheduled_hook( $legacy_prefix . 'platform_license_check' );
 	delete_transient( $legacy_prefix . 'platform_just_activated' );
@@ -41,19 +51,9 @@ if ( '' !== $legacy_prefix ) {
 		)
 	);
 	foreach ( (array) $legacy_rows as $name ) {
-		delete_option( $name );
+		delete_option( (string) $name );
+		delete_site_option( (string) $name );
 	}
-}
-
-$beky_like = $wpdb->esc_like( 'beky_' ) . '%';
-$rows      = $wpdb->get_col(
-	$wpdb->prepare(
-		"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s",
-		$beky_like
-	)
-);
-foreach ( (array) $rows as $name ) {
-	delete_option( $name );
 }
 
 // phpcs:enable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound

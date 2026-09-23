@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Cache\Page;
 
+defined( 'ABSPATH' ) || exit;
+
 final class PageCacheHtmlInspector
 {
     public static function isLikelyCompleteHtmlDocument( string $html ): bool
@@ -27,15 +29,29 @@ final class PageCacheHtmlInspector
             return false;
         }
 
+        // Block themes print their CSS inline (<style id="...-inline-css">), so
+        // they never have the stylesheet <link> tags checked below. The global
+        // styles + block library + theme style blocks are only printed once the
+        // full style pipeline has run, which is the same guarantee.
+        if ( self::headHasBlockThemeStyles( $head ) ) {
+            return true;
+        }
+
         if ( ! preg_match_all( '/<link\b[^>]*\brel\s*=\s*["\']stylesheet["\'][^>]*>/i', $head, $matches ) ) {
             return false;
         }
 
-        if ( count( $matches[0] ) < 5 ) {
-            return false;
-        }
-
         $lower = strtolower( $head );
+
+        // Lightweight classic themes load only a couple of stylesheets. Outside
+        // page-builder output (which keeps the stricter threshold below), the
+        // active theme's own stylesheet link is enough proof that styles loaded.
+        if ( count( $matches[0] ) < 5 ) {
+            $stylesheetLinks = strtolower( implode( "\n", $matches[0] ) );
+
+            return ! self::linksBuilderStylesheets( $stylesheetLinks )
+                && self::linksActiveThemeStylesheet( $stylesheetLinks );
+        }
 
         $needles = [
             'header-footer.css',
@@ -53,6 +69,55 @@ final class PageCacheHtmlInspector
         }
 
         return (bool) apply_filters( 'beky_cachepilot_full_page_cache_has_essential_styles', false, $html, $head );
+    }
+
+    /**
+     * Whether the page's stylesheet links belong to page-builder output. Checked
+     * on the links only: an active builder plugin adds markers such as its
+     * <meta name="generator"> to every page, including ones it didn't build.
+     */
+    private static function linksBuilderStylesheets( string $lowerStylesheetLinks ): bool
+    {
+        foreach ( [ 'elementor-frontend', 'elementor-post-', 'js_composer', 'et-builder', '/divi/', 'bricks', 'fl-builder' ] as $needle ) {
+            if ( false !== strpos( $lowerStylesheetLinks, $needle ) ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function linksActiveThemeStylesheet( string $stylesheetLinks ): bool
+    {
+        $lower = strtolower( $stylesheetLinks );
+
+        // Stored pages have their stylesheets rewritten to the static asset
+        // cache; those mirrors were validated before the page was stored.
+        if ( false !== strpos( $lower, '/cache/beky-cachepilot/assets/css/' ) ) {
+            return true;
+        }
+
+        foreach ( array_unique( [ get_stylesheet(), get_template() ] ) as $theme ) {
+            if ( '' !== $theme && false !== strpos( $lower, '/themes/' . strtolower( $theme ) . '/' ) ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function headHasBlockThemeStyles( string $head ): bool
+    {
+        if ( ! function_exists( 'wp_is_block_theme' ) || ! wp_is_block_theme() ) {
+            return false;
+        }
+
+        $lower = strtolower( $head );
+        $themeStyleId = strtolower( get_stylesheet() ) . '-style';
+
+        return false !== strpos( $lower, 'global-styles-inline-css' )
+            && false !== strpos( $lower, 'wp-block-library' )
+            && false !== strpos( $lower, $themeStyleId );
     }
 
     public static function countStylesheetLinksInHead( string $html ): int

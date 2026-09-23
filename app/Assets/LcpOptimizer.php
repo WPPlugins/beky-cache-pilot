@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Assets;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Assets\Lcp\HeroImageDetector;
 
 /**
@@ -30,7 +32,8 @@ final class LcpOptimizer
             return $html;
         }
 
-        if ( $this->isHtmlAlreadyLcpOptimized( $html ) ) {
+        // Preload-only passes must still be able to stamp fetchpriority on the matching <img>.
+        if ( $this->hasFetchPriorityHighOnImage( $html ) && $this->isHtmlAlreadyLcpOptimized( $html ) ) {
             return $html;
         }
 
@@ -39,11 +42,11 @@ final class LcpOptimizer
             return $html;
         }
 
-        if ( 'img' === ( $candidate['type'] ?? 'img' ) && '' !== ( $candidate['tag'] ?? '' ) ) {
-            $html = $this->applyFetchPriorityToCandidate( $html, $candidate );
-        }
+        $html = $this->ensureFetchPriorityOnHtml( $html, $candidate );
 
-        $html = $this->injectPreloadIntoHead( $html, $candidate );
+        if ( ! $this->isHtmlAlreadyLcpOptimized( $html ) ) {
+            $html = $this->injectPreloadIntoHead( $html, $candidate );
+        }
 
         return (string) apply_filters( 'beky_cachepilot_lcp_optimized_html', $html, $candidate );
     }
@@ -96,24 +99,158 @@ final class LcpOptimizer
     }
 
     /**
+     * Always try to put fetchpriority=high on a real <img> (PageSpeed LCP audit).
+     *
+     * @param array{url: string, tag: string, srcset: string, type?: string, source?: string} $candidate
+     */
+    private function ensureFetchPriorityOnHtml( string $html, array $candidate ): string
+    {
+        if ( $this->hasFetchPriorityHighOnImage( $html ) ) {
+            return $html;
+        }
+
+        if ( 'img' === ( $candidate['type'] ?? 'img' ) && '' !== ( $candidate['tag'] ?? '' ) ) {
+            $updated = $this->applyFetchPriorityToCandidate( $html, $candidate );
+            if ( $updated !== $html || $this->hasFetchPriorityHighOnImage( $updated ) ) {
+                return $updated;
+            }
+        }
+
+        $byUrl = $this->applyFetchPriorityByUrl( $html, (string) $candidate['url'] );
+        if ( $byUrl !== $html ) {
+            return $byUrl;
+        }
+
+        return $this->applyFetchPriorityToFirstContentImage( $html );
+    }
+
+    /**
      * @param array{url: string, tag: string, srcset: string, type?: string, source?: string} $candidate
      */
     private function applyFetchPriorityToCandidate( string $html, array $candidate ): string
     {
         $tag = $candidate['tag'];
-        if ( '' === $tag || false !== stripos( $tag, 'fetchpriority' ) ) {
+        if ( '' === $tag ) {
             return $html;
         }
 
-        $cleanTag = preg_replace( '/\sloading\s*=\s*["\'][^"\']*["\']/i', '', $tag );
-        $cleanTag = is_string( $cleanTag ) ? $cleanTag : $tag;
+        if ( false !== stripos( $tag, 'fetchpriority' ) ) {
+            return $this->upgradeExistingFetchPriority( $html, $tag );
+        }
 
-        $replacement = preg_replace( '/<img\b/i', '<img fetchpriority="high" loading="eager" decoding="async" ', $cleanTag, 1 );
-        if ( ! is_string( $replacement ) || $replacement === $cleanTag ) {
+        $replacement = $this->rewriteImgTagWithFetchPriority( $tag );
+        if ( '' === $replacement || $replacement === $tag ) {
             return $html;
         }
 
         return str_replace( $tag, $replacement, $html );
+    }
+
+    private function applyFetchPriorityByUrl( string $html, string $url ): string
+    {
+        $url = trim( $url );
+        if ( '' === $url ) {
+            return $html;
+        }
+
+        $basename = basename( (string) ( wp_parse_url( $url, PHP_URL_PATH ) ?: '' ) );
+        if ( '' === $basename || ! preg_match_all( '/<img\b[^>]*>/i', $html, $matches ) ) {
+            return $html;
+        }
+
+        foreach ( $matches[0] as $tag ) {
+            if ( false !== stripos( $tag, 'fetchpriority="high"' ) || false !== stripos( $tag, "fetchpriority='high'" ) ) {
+                return $html;
+            }
+
+            $haystack = $tag;
+            if ( false === stripos( $haystack, $url ) && ( '' === $basename || false === stripos( $haystack, $basename ) ) ) {
+                continue;
+            }
+
+            $replacement = $this->rewriteImgTagWithFetchPriority( $tag );
+            if ( '' !== $replacement && $replacement !== $tag ) {
+                return str_replace( $tag, $replacement, $html );
+            }
+        }
+
+        return $html;
+    }
+
+    /**
+     * Fallback: first reasonably-sized content image in the body.
+     */
+    private function applyFetchPriorityToFirstContentImage( string $html ): string
+    {
+        if ( ! preg_match_all( '/<img\b[^>]*>/i', $html, $matches ) ) {
+            return $html;
+        }
+
+        foreach ( $matches[0] as $tag ) {
+            $lower = strtolower( $tag );
+            if ( false !== strpos( $lower, 'fetchpriority="high"' ) || false !== strpos( $lower, "fetchpriority='high'" ) ) {
+                return $html;
+            }
+
+            if ( preg_match( '/\b(?:logo|avatar|emoji|icon|sprite|gravatar|wp-smiley)\b/i', $lower ) ) {
+                continue;
+            }
+
+            if ( preg_match( '/\bwidth\s*=\s*["\'](\d+)["\']/i', $tag, $w ) && (int) $w[1] > 0 && (int) $w[1] < 80 ) {
+                continue;
+            }
+
+            $replacement = $this->rewriteImgTagWithFetchPriority( $tag );
+            if ( '' !== $replacement && $replacement !== $tag ) {
+                return str_replace( $tag, $replacement, $html );
+            }
+        }
+
+        return $html;
+    }
+
+    private function rewriteImgTagWithFetchPriority( string $tag ): string
+    {
+        if ( ! preg_match( '/<img\b/i', $tag ) ) {
+            return $tag;
+        }
+
+        $cleanTag = preg_replace( '/\sloading\s*=\s*["\'][^"\']*["\']/i', '', $tag );
+        $cleanTag = is_string( $cleanTag ) ? $cleanTag : $tag;
+        $cleanTag = preg_replace( '/\sfetchpriority\s*=\s*["\'][^"\']*["\']/i', '', $cleanTag );
+        $cleanTag = is_string( $cleanTag ) ? $cleanTag : $tag;
+        $cleanTag = preg_replace( '/\sdecoding\s*=\s*["\'][^"\']*["\']/i', '', $cleanTag );
+        $cleanTag = is_string( $cleanTag ) ? $cleanTag : $tag;
+
+        $replacement = preg_replace(
+            '/<img\b/i',
+            '<img fetchpriority="high" loading="eager" decoding="async" ',
+            $cleanTag,
+            1
+        );
+
+        return is_string( $replacement ) ? $replacement : $tag;
+    }
+
+    private function upgradeExistingFetchPriority( string $html, string $tag ): string
+    {
+        if ( false !== stripos( $tag, 'fetchpriority="high"' ) || false !== stripos( $tag, "fetchpriority='high'" ) ) {
+            $withEager = preg_replace( '/\sloading\s*=\s*["\']lazy["\']/i', ' loading="eager"', $tag );
+            if ( is_string( $withEager ) && $withEager !== $tag ) {
+                return str_replace( $tag, $withEager, $html );
+            }
+
+            return $html;
+        }
+
+        return $this->applyFetchPriorityToCandidate(
+            $html,
+            [
+                'tag' => $tag,
+                'url' => '',
+                'srcset' => '',
+            ]
+        );
     }
 
     /**
@@ -155,6 +292,11 @@ final class LcpOptimizer
     private function isHtmlAlreadyLcpOptimized( string $html ): bool
     {
         return false !== stripos( $html, 'data-beky-cachepilot-lcp=' );
+    }
+
+    private function hasFetchPriorityHighOnImage( string $html ): bool
+    {
+        return (bool) preg_match( '/<img\b[^>]*\bfetchpriority\s*=\s*["\']high["\']/i', $html );
     }
 
     private function hasExistingImagePreload( string $html, string $href ): bool

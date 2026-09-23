@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Admin;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Contracts\SettingsSanitizerInterface;
 
 /**
@@ -25,6 +27,12 @@ final class SettingsSanitizer implements SettingsSanitizerInterface
             'full_page_cache_warm_on_publish' => true,
             'full_page_cache_serve_logged_in' => false,
             'full_page_cache_excluded_query_vars' => 'replytocom,preview,rest_route,_wpnonce,s,orderby,add-to-cart,vc_action,vc_editable,vc_inline,vc_post_id,fl_builder,fl_builder_id,fl_builder_preview',
+            'static_asset_cache_enabled' => false,
+            'static_asset_cache_mirror_external' => true,
+            'static_asset_cache_browser_headers' => true,
+            'static_asset_cache_lifetime' => 31536000,
+            'static_asset_cache_max_file_bytes' => 2097152,
+            'static_asset_cache_exclude_hosts' => '',
             'assets_enabled' => false,
             'assets_css_minify' => true,
             'assets_js_defer' => true,
@@ -36,15 +44,20 @@ final class SettingsSanitizer implements SettingsSanitizerInterface
             'assets_preload_critical' => true,
             'assets_lcp_optimization' => true,
             'assets_fcp_optimization' => true,
+            'font_display_swap_enabled' => true,
+            'elementor_bg_video_cls_enabled' => false,
+            'elementor_bg_video_cls_min_height' => 480,
+            'elementor_bg_video_cls_use_aspect_ratio' => true,
             'assets_resource_hints' => true,
             'assets_ttfb_link_preload' => true,
             'preload_enabled' => false,
-            'asset_unload_enabled' => false,
-            'asset_unload_disabled_presets' => [
-                'preset_elementor_swiper',
-                'preset_elementor_gallery',
-            ],
+            'asset_unload_enabled' => true,
+            'asset_unload_disabled_presets' => [],
             'asset_unload_rules' => [],
+            'intelligence_enabled' => true,
+            'rum_enabled' => false,
+            'rum_sample_rate' => 10,
+            'lab_probe_enabled' => true,
         ];
     }
 
@@ -72,6 +85,24 @@ final class SettingsSanitizer implements SettingsSanitizerInterface
             'full_page_cache_excluded_query_vars' => isset( $settings['full_page_cache_excluded_query_vars'] )
                 ? sanitize_text_field( (string) $settings['full_page_cache_excluded_query_vars'] )
                 : (string) $defaults['full_page_cache_excluded_query_vars'],
+            'static_asset_cache_enabled' => isset( $settings['static_asset_cache_enabled'] )
+                ? (bool) $settings['static_asset_cache_enabled']
+                : $defaults['static_asset_cache_enabled'],
+            'static_asset_cache_mirror_external' => isset( $settings['static_asset_cache_mirror_external'] )
+                ? (bool) $settings['static_asset_cache_mirror_external']
+                : $defaults['static_asset_cache_mirror_external'],
+            'static_asset_cache_browser_headers' => isset( $settings['static_asset_cache_browser_headers'] )
+                ? (bool) $settings['static_asset_cache_browser_headers']
+                : $defaults['static_asset_cache_browser_headers'],
+            'static_asset_cache_lifetime' => isset( $settings['static_asset_cache_lifetime'] )
+                ? max( 60, absint( $settings['static_asset_cache_lifetime'] ) )
+                : $defaults['static_asset_cache_lifetime'],
+            'static_asset_cache_max_file_bytes' => isset( $settings['static_asset_cache_max_file_bytes'] )
+                ? max( 1024, absint( $settings['static_asset_cache_max_file_bytes'] ) )
+                : $defaults['static_asset_cache_max_file_bytes'],
+            'static_asset_cache_exclude_hosts' => isset( $settings['static_asset_cache_exclude_hosts'] )
+                ? sanitize_text_field( (string) $settings['static_asset_cache_exclude_hosts'] )
+                : (string) $defaults['static_asset_cache_exclude_hosts'],
             'assets_enabled' => isset( $settings['assets_enabled'] ) ? (bool) $settings['assets_enabled'] : $defaults['assets_enabled'],
             'assets_css_minify' => isset( $settings['assets_css_minify'] ) ? (bool) $settings['assets_css_minify'] : $defaults['assets_css_minify'],
             'assets_js_defer' => isset( $settings['assets_js_defer'] ) ? (bool) $settings['assets_js_defer'] : $defaults['assets_js_defer'],
@@ -85,12 +116,34 @@ final class SettingsSanitizer implements SettingsSanitizerInterface
             'assets_preload_critical' => isset( $settings['assets_preload_critical'] ) ? (bool) $settings['assets_preload_critical'] : $defaults['assets_preload_critical'],
             'assets_lcp_optimization' => isset( $settings['assets_lcp_optimization'] ) ? (bool) $settings['assets_lcp_optimization'] : $defaults['assets_lcp_optimization'],
             'assets_fcp_optimization' => isset( $settings['assets_fcp_optimization'] ) ? (bool) $settings['assets_fcp_optimization'] : $defaults['assets_fcp_optimization'],
+            'font_display_swap_enabled' => isset( $settings['font_display_swap_enabled'] )
+                ? (bool) $settings['font_display_swap_enabled']
+                : $defaults['font_display_swap_enabled'],
+            'elementor_bg_video_cls_enabled' => isset( $settings['elementor_bg_video_cls_enabled'] )
+                ? (bool) $settings['elementor_bg_video_cls_enabled']
+                : $defaults['elementor_bg_video_cls_enabled'],
+            'elementor_bg_video_cls_min_height' => isset( $settings['elementor_bg_video_cls_min_height'] )
+                ? max( 120, min( 2000, absint( $settings['elementor_bg_video_cls_min_height'] ) ) )
+                : $defaults['elementor_bg_video_cls_min_height'],
+            'elementor_bg_video_cls_use_aspect_ratio' => isset( $settings['elementor_bg_video_cls_use_aspect_ratio'] )
+                ? (bool) $settings['elementor_bg_video_cls_use_aspect_ratio']
+                : $defaults['elementor_bg_video_cls_use_aspect_ratio'],
             'assets_resource_hints' => isset( $settings['assets_resource_hints'] ) ? (bool) $settings['assets_resource_hints'] : $defaults['assets_resource_hints'],
             'assets_ttfb_link_preload' => isset( $settings['assets_ttfb_link_preload'] ) ? (bool) $settings['assets_ttfb_link_preload'] : $defaults['assets_ttfb_link_preload'],
             'preload_enabled' => isset( $settings['preload_enabled'] ) ? (bool) $settings['preload_enabled'] : $defaults['preload_enabled'],
             'asset_unload_enabled' => isset( $settings['asset_unload_enabled'] ) ? (bool) $settings['asset_unload_enabled'] : $defaults['asset_unload_enabled'],
             'asset_unload_disabled_presets' => $this->sanitizeStringList( $settings['asset_unload_disabled_presets'] ?? [], $defaults['asset_unload_disabled_presets'] ),
             'asset_unload_rules' => $this->sanitizeAssetUnloadRules( $settings['asset_unload_rules'] ?? [] ),
+            'intelligence_enabled' => isset( $settings['intelligence_enabled'] )
+                ? (bool) $settings['intelligence_enabled']
+                : $defaults['intelligence_enabled'],
+            'rum_enabled' => isset( $settings['rum_enabled'] ) ? (bool) $settings['rum_enabled'] : $defaults['rum_enabled'],
+            'rum_sample_rate' => isset( $settings['rum_sample_rate'] )
+                ? max( 1, min( 100, absint( $settings['rum_sample_rate'] ) ) )
+                : $defaults['rum_sample_rate'],
+            'lab_probe_enabled' => isset( $settings['lab_probe_enabled'] )
+                ? (bool) $settings['lab_probe_enabled']
+                : $defaults['lab_probe_enabled'],
         ];
     }
 

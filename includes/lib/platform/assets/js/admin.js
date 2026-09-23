@@ -22,22 +22,77 @@
 		toast._t = setTimeout( () => { toastEl.className = 'oab-toast'; }, 3200 );
 	}
 
+	/**
+	 * Refresh the topbar pill with THIS site's remaining credits.
+	 *
+	 * Reads `seat-credits`, which serves the cached licence state and is open
+	 * to any edit_posts user — `credits` is admin-only and heartbeats every
+	 * active plugin, so authors and editors used to get a silent 403 here and
+	 * their pill never moved.
+	 */
 	async function refreshTopbarCredits() {
 		const el = document.getElementById( 'oab-topbar-credits' );
 		if ( ! el ) {
 			return;
 		}
-		const resp = await api( 'credits' );
+		const resp = await api( 'seat-credits' );
 		if ( ! resp.ok || ! resp.data ) {
 			return;
 		}
-		const total = resp.data.total_credits ?? 0;
-		if ( total <= 0 ) {
+
+		// Prefer the plugin this page belongs to. Each licence has its own
+		// pool, so a figure summed across licences describes none of them.
+		const slug = el.dataset.slug || '';
+		const plugins = resp.data.plugins || {};
+		const entry = ( slug && plugins[ slug ] ) ? plugins[ slug ] : null;
+
+		const remaining = entry ? ( entry.remaining ?? 0 ) : ( resp.data.total_limit ?? 0 ) - ( resp.data.total_credits ?? 0 );
+		const limit = entry ? ( entry.total ?? 0 ) : ( resp.data.total_limit ?? 0 );
+		if ( limit <= 0 ) {
 			return;
 		}
-		const label = ( cfg.i18n && cfg.i18n.credits ) || 'credits';
-		el.dataset.credits = String( total );
-		el.textContent = total.toLocaleString() + ' ' + label;
+
+		el.dataset.credits = String( remaining );
+		el.dataset.limit = String( limit );
+		el.textContent = formatCreditsLeft( remaining, limit );
+
+		const pill = el.closest( '.oab-pill' );
+		if ( pill ) {
+			pill.classList.toggle( 'is-ok', remaining > 0 );
+			pill.classList.toggle( 'is-warn', remaining <= 0 );
+		}
+	}
+
+	function formatCreditsLeft( remaining, limit ) {
+		const tpl = ( cfg.i18n && cfg.i18n.creditsLeft ) || '%1$s of %2$s credits left';
+		return tpl
+			.replace( '%1$s', remaining.toLocaleString() )
+			.replace( '%2$s', limit.toLocaleString() );
+	}
+
+	/**
+	 * Turn an API error envelope into something worth showing a user.
+	 *
+	 * `credits_exhausted` arrives for two quite different reasons and the
+	 * server distinguishes them in `error.data.scope`; without this the UI
+	 * echoed a bare untranslated string that did not say which, nor what to
+	 * do about it.
+	 */
+	function formatApiError( err ) {
+		const fallback = ( cfg.i18n && cfg.i18n.requestFailed ) || 'Request failed';
+		if ( ! err ) {
+			return fallback;
+		}
+		if ( err.code === 'credits_exhausted' ) {
+			const data = err.data || {};
+			if ( data.scope === 'seat' ) {
+				return ( cfg.i18n && cfg.i18n.seatExhausted )
+					|| 'This site has used its credit allocation for this period. Ask your account owner to raise it.';
+			}
+			return ( cfg.i18n && cfg.i18n.poolExhausted )
+				|| 'This plan is out of credits for this period.';
+		}
+		return err.message || fallback;
 	}
 
 	async function api( path, options ) {
@@ -58,15 +113,25 @@
 		}
 	}
 
+	const UNSAFE_KEYS = new Set( [ '__proto__', 'constructor', 'prototype' ] );
+
+	// Writes via Object.defineProperty rather than bracket assignment: it always
+	// creates/overwrites an *own* property and never walks up the prototype
+	// chain, so a crafted `__proto__`/`constructor`/`prototype` segment can't
+	// reach Object.prototype even in principle. UNSAFE_KEYS is kept as an
+	// explicit, readable guard on top of that.
 	function setNestedValue( obj, dottedKey, value ) {
 		const parts = dottedKey.split( '.' );
+		if ( parts.some( ( p ) => UNSAFE_KEYS.has( p ) ) ) return;
 		let cursor = obj;
 		while ( parts.length > 1 ) {
 			const key = parts.shift();
-			cursor[ key ] = cursor[ key ] && typeof cursor[ key ] === 'object' ? cursor[ key ] : {};
-			cursor = cursor[ key ];
+			const existing = Object.prototype.hasOwnProperty.call( cursor, key ) ? cursor[ key ] : undefined;
+			const next = existing && typeof existing === 'object' ? existing : {};
+			Object.defineProperty( cursor, key, { value: next, enumerable: true, writable: true, configurable: true } );
+			cursor = next;
 		}
-		cursor[ parts[ 0 ] ] = value;
+		Object.defineProperty( cursor, parts[ 0 ], { value, enumerable: true, writable: true, configurable: true } );
 	}
 
 	function collectFormFields( scope ) {
@@ -237,6 +302,30 @@
 		} );
 	} );
 
+	// Remove a released license record — local-only. Clears the retained
+	// usage snapshot so the card returns to its activate state and a new
+	// license key can be entered.
+	ROOT.querySelectorAll( '[data-license-remove]' ).forEach( ( btn ) => {
+		btn.addEventListener( 'click', async () => {
+			if ( ! window.confirm( cfg.i18n.confirmRemoveLicense ) ) {
+				return;
+			}
+			const slug = btn.getAttribute( 'data-license-remove' );
+			const originalText = btn.textContent;
+			btn.disabled = true;
+			btn.textContent = cfg.i18n.removing || 'Removing…';
+			const resp = await api( 'plugins/' + slug + '/license/remove', { method: 'POST' } );
+			if ( resp.ok ) {
+				toast( 'Removed.', 'success' );
+				setTimeout( () => window.location.reload(), 600 );
+			} else {
+				toast( ( resp.error && resp.error.message ) || 'Could not remove', 'error' );
+				btn.disabled = false;
+				btn.textContent = originalText;
+			}
+		} );
+	} );
+
 	// Reveal & Copy handlers were intentionally removed — the masked
 	// license key is the only representation we render. End users who
 	// need the raw key must look it up in their activation email or
@@ -314,13 +403,9 @@
 	const auditFilter = document.getElementById( 'oab-audit-filter' );
 	const auditRefresh = document.getElementById( 'oab-audit-refresh' );
 
+	const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 	function escapeHtml( s ) {
-		return String( s )
-			.replaceAll( '&', '&amp;' )
-			.replaceAll( '<', '&lt;' )
-			.replaceAll( '>', '&gt;' )
-			.replaceAll( '"', '&quot;' )
-			.replaceAll( "'", '&#39;' );
+		return String( s ).replace( /[&<>"']/g, ( c ) => HTML_ESCAPES[ c ] );
 	}
 
 	async function loadAudit() {
@@ -381,18 +466,12 @@
 	if ( refreshBtn ) {
 		refreshBtn.addEventListener( 'click', () => window.location.reload() );
 	}
-	const clearBtn = document.getElementById( 'oab-logs-clear' );
-	if ( clearBtn ) {
-		clearBtn.addEventListener( 'click', async () => {
-			if ( ! window.confirm( 'Clear all log entries?' ) ) {
-				return;
-			}
-			await api( 'logs', { method: 'DELETE' } );
-			window.location.reload();
-		} );
-	}
 
 	window.BekyPlatform = window.BekyPlatform || cfg;
 	window.BekyPlatform.refreshCredits = refreshTopbarCredits;
+	window.BekyPlatform.formatApiError = formatApiError;
+	window.OrthoplexPlatform = Object.assign( {}, window.BekyPlatform || {}, {
+		restUrl: ( window.BekyPlatform && window.BekyPlatform.restUrl ) ? window.BekyPlatform.restUrl.replace( '/beky/v1/', '/orthoplex/v1/' ) : ''
+	} );
 	refreshTopbarCredits();
 } )();

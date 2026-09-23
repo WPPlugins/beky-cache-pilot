@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Preload;
 
+defined( 'ABSPATH' ) || exit;
+
 class PreloadManager
 {
     public function registerPreloadLink( string $href, string $as ): void

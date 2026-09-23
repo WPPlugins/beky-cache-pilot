@@ -137,8 +137,8 @@ $feature_card_description = static function ( $feature ): string {
 						<?php esc_html_e( 'Browse catalogue', 'beky-cache-pilot' ); ?>
 					</a>
 				<?php else : ?>
-					<a class="oab-btn oab-btn-primary" href="<?php echo esc_url( admin_url( 'plugin-install.php?s=beky&tab=search' ) ); ?>">
-						<?php esc_html_e( 'Add plugins', 'beky-cache-pilot' ); ?>
+					<a class="oab-btn oab-btn-primary" href="https://beky.io" target="_blank" rel="noopener">
+						<?php esc_html_e( 'Browse plugins', 'beky-cache-pilot' ); ?>
 					</a>
 				<?php endif; ?>
 			</div>
@@ -181,19 +181,26 @@ $feature_card_description = static function ( $feature ): string {
 						/** @var Credits|null $credits */
 						$credits = $platform->registry->service( $f->slug, 'credits' );
 						$state   = $license->state();
-						$summary = $credits instanceof Credits ? $credits->summary() : [ 'total' => 0, 'remaining' => 0, 'percent_used' => 0 ];
+						// Seat figures: on a licence with several sites the pool
+						// is divided, so the licence-wide total is not what this
+						// install may spend.
+						$summary = $credits instanceof Credits ? $credits->seat_summary() : [ 'total' => 0, 'used' => 0, 'remaining' => 0, 'percent_used' => 0 ];
 						?>
 						<ul class="oab-meta-list oab-mt">
 							<?php if ( $state['plan'] ) : ?>
 								<li><span><?php esc_html_e( 'Plan', 'beky-cache-pilot' ); ?></span><strong><?php echo esc_html( ucfirst( $state['plan'] ) ); ?></strong></li>
 							<?php endif; ?>
-							<?php if ( $state['seats'] ) : ?>
-								<li><span><?php esc_html_e( 'Seats', 'beky-cache-pilot' ); ?></span><strong><?php echo esc_html( sprintf( '%d / %d', (int) $state['seats_used'], (int) $state['seats'] ) ); ?></strong></li>
-							<?php endif; ?>
 							<?php if ( $summary['total'] > 0 ) : ?>
 								<li>
-									<span><?php esc_html_e( 'Credits remaining', 'beky-cache-pilot' ); ?></span>
-									<strong><?php echo esc_html( number_format_i18n( $summary['remaining'] ) ); ?></strong>
+									<span><?php esc_html_e( 'Credits left', 'beky-cache-pilot' ); ?></span>
+									<strong><?php
+										printf(
+											/* translators: 1: credits remaining for this site, 2: this site's credit limit. */
+											esc_html__( '%1$s of %2$s', 'beky-cache-pilot' ),
+											esc_html( number_format_i18n( (int) $summary['remaining'] ) ),
+											esc_html( number_format_i18n( (int) $summary['total'] ) )
+										);
+									?></strong>
 								</li>
 							<?php endif; ?>
 							<?php if ( $state['renewal_at'] ) : ?>
@@ -209,7 +216,7 @@ $feature_card_description = static function ( $feature ): string {
 					<div class="oab-actions">
 						<?php if ( $open_url ) : ?>
 							<a class="oab-btn oab-btn-primary" href="<?php echo esc_url( $open_url ); ?>">
-								<?php echo $is_free ? esc_html__( 'Open', 'beky-cache-pilot' ) : esc_html__( 'Open settings', 'beky-cache-pilot' ); ?>
+								<?php esc_html_e( 'Open', 'beky-cache-pilot' ); ?>
 							</a>
 						<?php endif; ?>
 						<?php if ( ! $is_free && $licenses_visible && $license instanceof License ) : ?>
@@ -223,3 +230,4 @@ $feature_card_description = static function ( $feature ): string {
 		</div>
 	<?php endif; ?>
 </section>
+

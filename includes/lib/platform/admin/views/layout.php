@@ -17,6 +17,7 @@ defined( 'ABSPATH' ) || exit;
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- View template variables.
 
 use Beky\Platform\Admin;
+use Beky\Platform\Feature;
 use Beky\Platform\Platform;
 use Beky\Platform\License;
 use Beky\Platform\Credits;
@@ -52,6 +53,29 @@ $settings_is_active = $settings_item
 	&& ( $settings_item['key']  ?? '' ) === $section;
 $hide_feature_tabnav = $current_feature && 'cache-pilot' === $current_feature->slug;
 
+// Topbar settings control toggles between Customize → settings and Back to main →
+// first feature section when the settings view is already open.
+$topbar_settings_label = '';
+$topbar_settings_href  = '';
+$topbar_settings_class = 'oab-tab oab-tab--topbar';
+if ( $settings_item ) {
+	if ( $settings_is_active && $current_feature ) {
+		$first_key = '';
+		if ( method_exists( $current_feature, 'section_keys' ) ) {
+			$keys      = (array) $current_feature->section_keys();
+			$first_key = $keys ? (string) $keys[0] : '';
+		}
+		$topbar_settings_label = __( 'Back to main', 'beky-cache-pilot' );
+		$topbar_settings_href  = $first_key
+			? Admin::section_url_feature( $current_feature->slug, $first_key )
+			: (string) ( $settings_item['href'] ?? '' );
+		$topbar_settings_class .= ' is-active oab-tab--back';
+	} else {
+		$topbar_settings_label = (string) ( $settings_item['label'] ?? '' );
+		$topbar_settings_href  = (string) ( $settings_item['href'] ?? '' );
+	}
+}
+
 // Docs link in the topbar is reserved for the platform Dashboard so it does
 // not clutter every feature page; per the latest UX brief, only the Dashboard
 // surfaces the global Docs entry point.
@@ -59,9 +83,8 @@ $show_docs_link = ! $is_feature_section && 'dashboard' === $section;
 
 // Aggregated header state across all registered features.
 $ready_count     = 0;
-$total_seats     = 0;
-$total_seats_use = 0;
-$total_credits   = 0;
+$active_licenses = 0;
+$seat_summaries  = [];
 foreach ( $platform->registry->all() as $f ) {
 	if ( ! $platform->feature_is_ready( $f ) ) {
 		continue;
@@ -73,11 +96,28 @@ foreach ( $platform->registry->all() as $f ) {
 	/** @var License|null $license */
 	$license = $platform->registry->service( $f->slug, 'license' );
 	if ( $license instanceof License && $license->is_active() ) {
-		$state            = $license->state();
-		$total_seats     += (int) $state['seats'];
-		$total_seats_use += (int) $state['seats_used'];
-		$total_credits   += $license->credits_remaining();
+		$active_licenses++;
+		$credits_svc = $platform->registry->service( $f->slug, 'credits' );
+		if ( $credits_svc instanceof Credits ) {
+			$seat_summaries[ $f->slug ] = $credits_svc->seat_summary();
+		}
 	}
+}
+
+/*
+ * Topbar credit pill.
+ *
+ * Every licence has its own credit pool, so summing across them — which is
+ * what this used to do — produced a headline number belonging to no licence.
+ * Show the plugin currently being viewed; failing that, the only active
+ * licence when there is exactly one; otherwise show nothing, since the
+ * dashboard already lists each plugin's own figures.
+ */
+$topbar_seat = null;
+if ( $current_feature && isset( $seat_summaries[ $current_feature->slug ] ) ) {
+	$topbar_seat = $seat_summaries[ $current_feature->slug ];
+} elseif ( 1 === count( $seat_summaries ) ) {
+	$topbar_seat = reset( $seat_summaries );
 }
 
 /* -------------------------------------------------------------------------
@@ -99,7 +139,7 @@ $page_description = '';
 $dashboard_url    = Admin::section_url( 'dashboard' );
 
 if ( $is_feature_section && $current_feature ) {
-	$feature_label = (string) ( $current_feature->menu_label ?: $current_feature->name );
+	$feature_label = Feature::resolve_label( $current_feature->menu_label ) ?: $current_feature->name;
 
 	// Active section label — search the same $sidebar arrays the tabnav uses
 	// so the crumb text always matches the highlighted tab.
@@ -237,7 +277,6 @@ $wordmark_icon_url = ( $is_feature_section && $current_feature && '' !== $curren
 						aria-hidden="true"
 						width="36"
 						height="36"
-						style="width:36px;height:36px;max-width:36px;max-height:36px;object-fit:contain"
 					/>
 				<?php endif; ?>
 				<span class="oab-wordmark" aria-label="<?php echo esc_attr( $wordmark_label ); ?>"><?php echo esc_html( $wordmark_label ); ?></span>
@@ -265,12 +304,11 @@ $wordmark_icon_url = ( $is_feature_section && $current_feature && '' !== $curren
 					<a class="oab-breadcrumb__root" href="<?php echo esc_url( $dashboard_url ); ?>">
 						<img
 							class="oab-breadcrumb__mascot"
-							src="<?php echo esc_url( Admin::main_logo_url() ); ?>"
+							src="<?php echo esc_url( BEKY_PLATFORM_URL . 'assets/img/Beky-main-logo.png' ); ?>"
 							alt=""
 							aria-hidden="true"
 							width="18"
 							height="18"
-							style="width:18px;height:18px;max-width:18px;max-height:18px;object-fit:contain"
 						/>
 						<?php esc_html_e( 'Beky', 'beky-cache-pilot' ); ?>
 					</a>
@@ -294,24 +332,26 @@ $wordmark_icon_url = ( $is_feature_section && $current_feature && '' !== $curren
 			</div>
 		</div>
 		<div class="oab-topbar-meta">
-			<?php if ( $total_seats > 0 || $total_credits > 0 ) : ?>
-			<div class="oab-pill is-ok">
-				<?php if ( $total_seats > 0 ) : ?>
-					<span class="oab-seats"><?php echo esc_html( sprintf( '%d / %d seats', $total_seats_use, $total_seats ) ); ?></span>
-				<?php endif; ?>
-				<?php if ( $total_credits > 0 ) : ?>
-					<?php if ( $total_seats > 0 ) : ?>
-						<span class="oab-sep">·</span>
-					<?php endif; ?>
-					<span id="oab-topbar-credits" data-credits="<?php echo esc_attr( (string) $total_credits ); ?>"><?php echo esc_html( number_format_i18n( $total_credits ) ); ?> <?php esc_html_e( 'credits', 'beky-cache-pilot' ); ?></span>
-				<?php endif; ?>
+			<?php if ( $topbar_seat ) : ?>
+			<div class="oab-pill <?php echo esc_attr( (int) $topbar_seat['remaining'] > 0 ? 'is-ok' : 'is-warn' ); ?>">
+				<span id="oab-topbar-credits"
+					data-credits="<?php echo esc_attr( (string) (int) $topbar_seat['remaining'] ); ?>"
+					data-limit="<?php echo esc_attr( (string) (int) $topbar_seat['total'] ); ?>"
+					data-slug="<?php echo esc_attr( $current_feature && isset( $seat_summaries[ $current_feature->slug ] ) ? $current_feature->slug : (string) array_key_first( $seat_summaries ) ); ?>"><?php
+					printf(
+						/* translators: 1: credits remaining for this site, 2: this site's credit limit. */
+						esc_html__( '%1$s of %2$s credits left', 'beky-cache-pilot' ),
+						esc_html( number_format_i18n( (int) $topbar_seat['remaining'] ) ),
+						esc_html( number_format_i18n( (int) $topbar_seat['total'] ) )
+					);
+				?></span>
 			</div>
 			<?php endif; ?>
 			<?php if ( $settings_item ) : ?>
-				<a class="oab-tab oab-tab--topbar <?php echo $settings_is_active ? 'is-active' : ''; ?>"
-				   href="<?php echo esc_url( (string) $settings_item['href'] ); ?>">
-					<span class="oab-tab-icon" aria-hidden="true"><?php echo esc_html( strtoupper( substr( (string) $settings_item['label'], 0, 1 ) ) ); ?></span>
-					<span class="oab-tab-label"><?php echo esc_html( (string) $settings_item['label'] ); ?></span>
+				<a class="<?php echo esc_attr( $topbar_settings_class ); ?>"
+				   href="<?php echo esc_url( $topbar_settings_href ); ?>">
+					<span class="oab-tab-icon" aria-hidden="true"><?php echo esc_html( strtoupper( substr( $topbar_settings_label, 0, 1 ) ) ); ?></span>
+					<span class="oab-tab-label"><?php echo esc_html( $topbar_settings_label ); ?></span>
 				</a>
 			<?php endif; ?>
 			<?php if ( $show_docs_link ) : ?>

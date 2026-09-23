@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\API;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Registers Beky CachePilot REST routes.
  */
@@ -17,13 +19,16 @@ final class RouteRegistrar
 
     private PerformanceAuditController $performanceAuditController;
 
+    private IntelligenceController $intelligenceController;
+
     public function __construct(
         SettingsController $settingsController,
         PageCacheController $pageCacheController,
         DashboardController $dashboardController,
         AssetUnloadController $assetUnloadController,
         ImageOptimizationController $imageOptimizationController,
-        PerformanceAuditController $performanceAuditController
+        PerformanceAuditController $performanceAuditController,
+        IntelligenceController $intelligenceController
     ) {
         $this->settingsController = $settingsController;
         $this->pageCacheController = $pageCacheController;
@@ -31,6 +36,7 @@ final class RouteRegistrar
         $this->assetUnloadController = $assetUnloadController;
         $this->imageOptimizationController = $imageOptimizationController;
         $this->performanceAuditController = $performanceAuditController;
+        $this->intelligenceController = $intelligenceController;
     }
 
     public function registerRoutes(): void
@@ -46,6 +52,7 @@ final class RouteRegistrar
         $this->registerAssetUnloadRoutes();
         $this->registerImageOptimizationRoutes();
         $this->registerPerformanceAuditRoutes();
+        $this->registerIntelligenceRoutes();
     }
 
     public function registerSettingsRoutes(): void
@@ -176,6 +183,96 @@ final class RouteRegistrar
                 'methods' => 'GET',
                 'callback' => [ $this->performanceAuditController, 'runAudit' ],
                 'permission_callback' => [ $this->performanceAuditController, 'checkPermissions' ],
+                'args' => [
+                    'url' => [
+                        'type' => 'string',
+                        'required' => false,
+                    ],
+                ],
+            ]
+        );
+    }
+
+    public function registerIntelligenceRoutes(): void
+    {
+        register_rest_route(
+            'beky-cachepilot/v1',
+            '/intelligence/beacon',
+            [
+                'methods' => 'POST',
+                'callback' => [ $this->intelligenceController, 'receiveBeacon' ],
+                'permission_callback' => [ $this->intelligenceController, 'checkBeaconPermissions' ],
+            ]
+        );
+
+        register_rest_route(
+            'beky-cachepilot/v1',
+            '/intelligence/reports',
+            [
+                'methods' => 'GET',
+                'callback' => [ $this->intelligenceController, 'getReports' ],
+                'permission_callback' => [ $this->intelligenceController, 'checkPermissions' ],
+                'args' => [
+                    'url' => [
+                        'type' => 'string',
+                        'required' => false,
+                    ],
+                    'type' => [
+                        'type' => 'string',
+                        'required' => false,
+                    ],
+                ],
+            ]
+        );
+
+        register_rest_route(
+            'beky-cachepilot/v1',
+            '/intelligence/fix',
+            [
+                'methods' => 'POST',
+                'callback' => [ $this->intelligenceController, 'applyFix' ],
+                'permission_callback' => [ $this->intelligenceController, 'checkPermissions' ],
+                'args' => [
+                    'report_id' => [
+                        'type' => 'integer',
+                        'required' => true,
+                    ],
+                    'action' => [
+                        'type' => 'string',
+                        'required' => false,
+                        'default' => 'apply',
+                    ],
+                    'module_id' => [
+                        'type' => 'string',
+                        'required' => false,
+                    ],
+                ],
+            ]
+        );
+
+        register_rest_route(
+            'beky-cachepilot/v1',
+            '/intelligence/lab/run',
+            [
+                'methods' => 'POST',
+                'callback' => [ $this->intelligenceController, 'runLab' ],
+                'permission_callback' => [ $this->intelligenceController, 'checkPermissions' ],
+                'args' => [
+                    'url' => [
+                        'type' => 'string',
+                        'required' => false,
+                    ],
+                ],
+            ]
+        );
+
+        register_rest_route(
+            'beky-cachepilot/v1',
+            '/intelligence/vitals',
+            [
+                'methods' => 'GET',
+                'callback' => [ $this->intelligenceController, 'getVitals' ],
+                'permission_callback' => [ $this->intelligenceController, 'checkPermissions' ],
                 'args' => [
                     'url' => [
                         'type' => 'string',

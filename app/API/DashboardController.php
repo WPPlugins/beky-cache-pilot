@@ -2,8 +2,11 @@
 
 namespace Beky\CachePilot\API;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Assets\Unloading\AssetUnloadBuiltinPresets;
 use Beky\CachePilot\Builders\BuilderRegistry;
+use Beky\CachePilot\Cache\Asset\AssetCacheStatsCollector;
 use Beky\CachePilot\Cache\Page\CacheStatsCollector;
 use Beky\CachePilot\Contracts\RestAuthorizable;
 use Beky\CachePilot\Contracts\SettingsSanitizerInterface;
@@ -16,18 +19,23 @@ final class DashboardController
     private RestAuthorizable $auth;
     private SettingsSanitizerInterface $settingsSanitizer;
     private CacheStatsCollector $cacheStats;
+
+    private ?AssetCacheStatsCollector $assetCacheStats;
+
     private BuilderRegistry $builderRegistry;
 
     public function __construct(
         RestAuthorizable $auth,
         SettingsSanitizerInterface $settingsSanitizer,
         CacheStatsCollector $cacheStats,
-        BuilderRegistry $builderRegistry
+        BuilderRegistry $builderRegistry,
+        ?AssetCacheStatsCollector $assetCacheStats = null
     ) {
         $this->auth = $auth;
         $this->settingsSanitizer = $settingsSanitizer;
         $this->cacheStats = $cacheStats;
         $this->builderRegistry = $builderRegistry;
+        $this->assetCacheStats = $assetCacheStats;
     }
 
     /**
@@ -46,6 +54,14 @@ final class DashboardController
             'settings' => $stored,
             'system' => $this->buildSystemStatus(),
             'cache' => $this->cacheStats->collect(),
+            'assetCache' => null !== $this->assetCacheStats ? $this->assetCacheStats->collect() : [
+                'path' => '',
+                'writable' => false,
+                'file_count' => 0,
+                'total_bytes' => 0,
+                'by_type' => [],
+                'storage_source' => '',
+            ],
             'builders' => $this->builderRegistry->getSnapshot(),
             'preload' => [
                 'enabled' => (bool) ( $stored['preload_enabled'] ?? false ),

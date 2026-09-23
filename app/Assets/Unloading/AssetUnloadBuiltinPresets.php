@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Assets\Unloading;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Built-in smart unloading presets for common plugins.
  */
@@ -21,6 +23,10 @@ final class AssetUnloadBuiltinPresets
             self::siteOriginRule(),
             self::elementorSwiperRule(),
             self::elementorGalleryRule(),
+            self::elementorAnimationsRule(),
+            self::elementorDialogRule(),
+            self::elementorShareRule(),
+            self::elementorStickyRule(),
         ];
 
         /**
@@ -48,7 +54,7 @@ final class AssetUnloadBuiltinPresets
             [
                 'id' => 'preset_elementor_core',
                 'label' => __( 'Elementor core', 'beky-cache-pilot' ),
-                'description' => __( 'Load Elementor bundles only on Elementor-built pages.', 'beky-cache-pilot' ),
+                'description' => __( 'Load Elementor bundles only on Elementor-built pages or Theme Builder layouts.', 'beky-cache-pilot' ),
             ],
             [
                 'id' => 'preset_wp_bakery',
@@ -75,6 +81,26 @@ final class AssetUnloadBuiltinPresets
                 'label' => __( 'Elementor gallery', 'beky-cache-pilot' ),
                 'description' => __( 'Load gallery widget assets only when a gallery widget is present.', 'beky-cache-pilot' ),
             ],
+            [
+                'id' => 'preset_elementor_animations',
+                'label' => __( 'Elementor animations', 'beky-cache-pilot' ),
+                'description' => __( 'Load animation CSS/JS only when motion effects are used.', 'beky-cache-pilot' ),
+            ],
+            [
+                'id' => 'preset_elementor_dialog',
+                'label' => __( 'Elementor dialog / lightbox', 'beky-cache-pilot' ),
+                'description' => __( 'Load dialog assets only when lightbox or popup widgets are present.', 'beky-cache-pilot' ),
+            ],
+            [
+                'id' => 'preset_elementor_share',
+                'label' => __( 'Elementor share buttons', 'beky-cache-pilot' ),
+                'description' => __( 'Load share-link assets only when a share widget is present.', 'beky-cache-pilot' ),
+            ],
+            [
+                'id' => 'preset_elementor_sticky',
+                'label' => __( 'Elementor sticky', 'beky-cache-pilot' ),
+                'description' => __( 'Load sticky assets only when sticky positioning is used.', 'beky-cache-pilot' ),
+            ],
         ];
 
         foreach ( $items as &$item ) {
@@ -97,6 +123,10 @@ final class AssetUnloadBuiltinPresets
             case 'preset_elementor_core':
             case 'preset_elementor_swiper':
             case 'preset_elementor_gallery':
+            case 'preset_elementor_animations':
+            case 'preset_elementor_dialog':
+            case 'preset_elementor_share':
+            case 'preset_elementor_sticky':
                 return defined( 'ELEMENTOR_VERSION' )
                     || class_exists( '\\Elementor\\Plugin', false );
             case 'preset_wp_bakery':
@@ -163,7 +193,10 @@ final class AssetUnloadBuiltinPresets
             'asset_types' => [ 'style', 'script' ],
             'handles' => [],
             'handle_patterns' => [ 'elementor' ],
-            'conditions' => self::sharedBuilderKeepConditions(),
+            'conditions' => [
+                'is_elementor_built_page',
+                'has_elementor_site_layout',
+            ],
             'builtin' => true,
         ];
     }
@@ -243,12 +276,21 @@ final class AssetUnloadBuiltinPresets
         return [
             'id' => 'preset_elementor_swiper',
             'enabled' => true,
+            'widget_scoped' => true,
             'label' => 'Elementor Swiper',
             'mode' => 'include',
             'asset_types' => [ 'style', 'script' ],
             'handles' => [],
             'handle_patterns' => [ 'swiper', 'e-swiper' ],
-            'conditions' => [ 'has_elementor_widget:image-carousel', 'has_elementor_widget:media-carousel', 'has_elementor_widget:slides', 'has_elementor_widget:carousel', 'has_elementor_widget:nested-carousel', 'has_elementor_widget:loop-carousel' ],
+            'conditions' => [
+                'has_elementor_widget:image-carousel',
+                'has_elementor_widget:media-carousel',
+                'has_elementor_widget:slides',
+                'has_elementor_widget:carousel',
+                'has_elementor_widget:nested-carousel',
+                'has_elementor_widget:loop-carousel',
+                'has_elementor_widget:testimonial-carousel',
+            ],
             'builtin' => true,
         ];
     }
@@ -261,12 +303,92 @@ final class AssetUnloadBuiltinPresets
         return [
             'id' => 'preset_elementor_gallery',
             'enabled' => true,
+            'widget_scoped' => true,
             'label' => 'Elementor gallery',
             'mode' => 'include',
             'asset_types' => [ 'style', 'script' ],
             'handles' => [],
-            'handle_patterns' => [ 'elementor-gallery', 'photoswipe' ],
+            'handle_patterns' => [ 'elementor-gallery', 'photoswipe', 'e-gallery' ],
             'conditions' => [ 'has_elementor_widget:gallery', 'has_elementor_widget:image-gallery' ],
+            'builtin' => true,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function elementorAnimationsRule(): array
+    {
+        return [
+            'id' => 'preset_elementor_animations',
+            'enabled' => true,
+            'widget_scoped' => true,
+            'label' => 'Elementor animations',
+            'mode' => 'include',
+            'asset_types' => [ 'style', 'script' ],
+            'handles' => [],
+            'handle_patterns' => [ 'e-animations', 'elementor-animations' ],
+            'conditions' => [ 'has_elementor_animations' ],
+            'builtin' => true,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function elementorDialogRule(): array
+    {
+        return [
+            'id' => 'preset_elementor_dialog',
+            'enabled' => true,
+            'widget_scoped' => true,
+            'label' => 'Elementor dialog',
+            'mode' => 'include',
+            'asset_types' => [ 'style', 'script' ],
+            'handles' => [ 'elementor-dialog' ],
+            'handle_patterns' => [ 'elementor-dialog' ],
+            'conditions' => [
+                'has_elementor_lightbox',
+                'has_elementor_popup',
+            ],
+            'builtin' => true,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function elementorShareRule(): array
+    {
+        return [
+            'id' => 'preset_elementor_share',
+            'enabled' => true,
+            'widget_scoped' => true,
+            'label' => 'Elementor share',
+            'mode' => 'include',
+            'asset_types' => [ 'style', 'script' ],
+            'handles' => [ 'share-link' ],
+            'handle_patterns' => [ 'share-link' ],
+            'conditions' => [ 'has_elementor_widget:share-buttons' ],
+            'builtin' => true,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function elementorStickyRule(): array
+    {
+        return [
+            'id' => 'preset_elementor_sticky',
+            'enabled' => true,
+            'widget_scoped' => true,
+            'label' => 'Elementor sticky',
+            'mode' => 'include',
+            'asset_types' => [ 'style', 'script' ],
+            'handles' => [],
+            'handle_patterns' => [ 'e-sticky', 'elementor-sticky' ],
+            'conditions' => [ 'has_elementor_sticky' ],
             'builtin' => true,
         ];
     }

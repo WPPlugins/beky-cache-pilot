@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Assets;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Sends early Link headers on full-page cache HIT so the browser discovers the LCP image sooner (TTFB window).
  */

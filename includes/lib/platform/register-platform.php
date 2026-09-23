@@ -19,7 +19,8 @@ if ( ! function_exists( 'beky_platform_register' ) ) {
 	 */
 	function beky_platform_register( string $version, string $lib_dir ): void {
 		if ( ! isset( $GLOBALS['beky_platform_candidates'] ) ) {
-			$GLOBALS['beky_platform_candidates'] = [];
+			$GLOBALS['beky_platform_candidates']    = [];
+			$GLOBALS['beky_platform_version_locks'] = [];
 			add_action( 'plugins_loaded', 'beky_platform_load_winner', 0 );
 		}
 
@@ -31,6 +32,48 @@ if ( ! function_exists( 'beky_platform_register' ) ) {
 			'dir'     => trailingslashit( $lib_dir ),
 			'source'  => $caller ? plugin_basename( $caller ) : '',
 		];
+	}
+}
+
+if ( ! function_exists( 'beky_platform_register_version_lock' ) ) {
+	/**
+	 * Queue per-plugin version-lock registration (applied once from the winning library).
+	 *
+	 * Do not require class-version-lock.php from feature plugins — multiple embedded
+	 * copies caused "Cannot declare class Version_Lock" fatals when two Beky plugins
+	 * were active.
+	 *
+	 * @param array{
+	 *     version: string,
+	 *     option_key: string,
+	 *     plugin_name: string,
+	 *     basename: string,
+	 * } $config Plugin version lock configuration.
+	 */
+	function beky_platform_register_version_lock( array $config ): void {
+		if ( ! isset( $GLOBALS['beky_platform_version_locks'] ) ) {
+			$GLOBALS['beky_platform_version_locks'] = [];
+		}
+		$GLOBALS['beky_platform_version_locks'][] = $config;
+	}
+}
+
+if ( ! function_exists( 'beky_platform_apply_version_locks' ) ) {
+	/**
+	 * Register all queued version locks after the winning platform library is loaded.
+	 */
+	function beky_platform_apply_version_locks(): void {
+		if ( ! class_exists( 'Beky\\Platform\\Version_Lock' ) ) {
+			return;
+		}
+
+		$queued = $GLOBALS['beky_platform_version_locks'] ?? [];
+		foreach ( $queued as $config ) {
+			if ( ! is_array( $config ) ) {
+				continue;
+			}
+			Beky\Platform\Version_Lock::register( $config );
+		}
 	}
 }
 
@@ -66,15 +109,24 @@ if ( ! function_exists( 'beky_platform_load_winner' ) ) {
 			return;
 		}
 
-		$previous     = get_option( 'beky_platform_active_version', '' );
-		$previousPath = get_option( 'beky_platform_active_path', '' );
-		$previousSrc  = get_option( 'beky_platform_active_source', '' );
+		$version_lock = $winner['dir'] . 'includes/class-version-lock.php';
+		if ( is_readable( $version_lock ) ) {
+			require_once $version_lock;
+		}
+
+		$previous      = get_option( 'beky_platform_active_version', '' );
+		$previous_path = get_option( 'beky_platform_active_path', '' );
+		$previous_src  = get_option( 'beky_platform_active_source', '' );
 
 		require_once $load;
 
+		beky_platform_apply_version_locks();
+
+		// Only persist the active-copy pointers when they actually changed,
+		// to avoid an autoloaded-option write on every request.
 		$changed = ( $previous !== $winner['version'] )
-			|| ( $previousPath !== $winner['dir'] )
-			|| ( $previousSrc !== $winner['source'] );
+			|| ( $previous_path !== $winner['dir'] )
+			|| ( $previous_src !== $winner['source'] );
 
 		if ( $changed ) {
 			update_option( 'beky_platform_active_version', $winner['version'], false );

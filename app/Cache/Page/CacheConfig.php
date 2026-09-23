@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Cache\Page;
 
+defined( 'ABSPATH' ) || exit;
+
 class CacheConfig
 {
     private const OPTION_KEY = 'beky_cachepilot_settings';

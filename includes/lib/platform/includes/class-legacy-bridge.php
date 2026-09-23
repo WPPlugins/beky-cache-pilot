@@ -14,16 +14,22 @@ if ( class_exists( 'Beky\Platform\Legacy_Bridge' ) ) {
 }
 
 /**
- * Internal upgrade helpers. Legacy identifiers are encoded so shipped source stays Beky-only.
+ * Internal upgrade helpers for reading pre-rebrand storage keys.
  */
 final class Legacy_Bridge {
 
+	/** Option/transient prefix used before the Beky rebrand. */
+	private const LEGACY_PREFIX = 'orthoplex_';
+
+	/** Admin page slug used before the Beky rebrand. */
+	private const LEGACY_ADMIN_SLUG = 'orthoplex';
+
 	private static function legacy_option_prefix(): string {
-		return (string) base64_decode( 'b3J0aG9wbGV4Xw==', true );
+		return self::LEGACY_PREFIX;
 	}
 
 	private static function legacy_admin_slug(): string {
-		return (string) base64_decode( 'b3J0aG9wbGV4', true );
+		return self::LEGACY_ADMIN_SLUG;
 	}
 
 	private static function legacy_post_meta_prefix(): string {
@@ -134,12 +140,11 @@ final class Legacy_Bridge {
 
 	public static function maybe_redirect_legacy_admin_page(): void {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Safe admin GET redirect; read-only routing.
-		if ( ! isset( $_GET['page'] ) ) {
+		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+		if ( '' === $page ) {
 			return;
 		}
 
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$page   = sanitize_key( wp_unslash( $_GET['page'] ) );
 		$legacy = self::legacy_admin_slug();
 		if ( $legacy !== $page && 0 !== strpos( $page, $legacy . '-' ) ) {
 			return;

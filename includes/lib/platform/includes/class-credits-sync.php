@@ -53,13 +53,21 @@ class Credits_Sync {
 	}
 
 	/**
-	 * Heartbeat every active plugin and return aggregated topbar totals.
+	 * Heartbeat every active plugin and return per-plugin seat figures.
 	 *
-	 * @return array{total_credits: int, plugins: array<string, array<string, int>>}
+	 * The per-plugin entries are the useful part: each licence has its own
+	 * credit pool, so summing across them produced a headline number that
+	 * belonged to no licence in particular. `total_credits` / `total_limit`
+	 * are retained for the topbar, but only mean anything when exactly one
+	 * licensed plugin is active — the topbar prefers the current plugin's
+	 * own entry and falls back to these.
+	 *
+	 * @return array{total_credits: int, total_limit: int, plugins: array<string, array<string, int|string|bool>>}
 	 */
 	public static function sync_all_active(): array {
 		$platform = Platform::instance();
 		$total    = 0;
+		$limit    = 0;
 		$plugins  = [];
 
 		foreach ( $platform->registry->all() as $feature ) {
@@ -77,20 +85,26 @@ class Credits_Sync {
 			if ( ! $credits instanceof Credits ) {
 				continue;
 			}
-			$summary = $credits->summary();
+			// Seat figures, not licence-wide ones: on a multi-site licence the
+			// pool is divided, so the licence total is not what this install
+			// may spend.
+			$summary = $credits->seat_summary();
 			$plugins[ $feature->slug ] = [
-				'remaining'    => (int) $summary['remaining'],
-				'used'         => (int) $summary['used'],
-				'total'        => (int) $summary['total'],
-				'granted'      => (int) $summary['granted'],
-				'carried_over' => (int) $summary['carried_over'],
-				'topup'        => (int) ( $summary['topup'] ?? 0 ),
+				'remaining'       => (int) $summary['remaining'],
+				'used'            => (int) $summary['used'],
+				'total'           => (int) $summary['total'],
+				'percent_used'    => (int) $summary['percent_used'],
+				'is_seat'         => (bool) ( $summary['is_seat'] ?? false ),
+				'allocation_mode' => (string) ( $summary['allocation_mode'] ?? 'even' ),
+				'pool_remaining'  => (int) ( $summary['pool_remaining'] ?? 0 ),
 			];
-			$total += (int) $summary['remaining'];
+			$total += (int) $summary['used'];
+			$limit += (int) $summary['total'];
 		}
 
 		return [
 			'total_credits' => $total,
+			'total_limit'   => $limit,
 			'plugins'       => $plugins,
 		];
 	}

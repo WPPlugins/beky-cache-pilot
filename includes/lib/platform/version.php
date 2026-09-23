@@ -5,4 +5,8 @@
  * @package Beky_Platform
  */
 
-return '1.0.9';
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+return '1.0.15';

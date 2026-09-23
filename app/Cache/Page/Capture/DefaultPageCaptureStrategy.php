@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Cache\Page\Capture;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Standard output capture for Elementor, classic/block themes, Beaver Builder, and other builders
  * that work with WordPress' normal shutdown buffer drain.

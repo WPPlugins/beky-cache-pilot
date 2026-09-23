@@ -2,6 +2,10 @@
 
 namespace Beky\CachePilot\Cache\Page;
 
+defined( 'ABSPATH' ) || exit;
+
+use Beky\CachePilot\Cache\Asset\AssetCacheExpirationCleaner;
+
 /**
  * Registers WP-Cron jobs for cache expiration cleanup and warming.
  */
@@ -17,21 +21,33 @@ final class CacheScheduler
 
     private CacheWarmer $warmer;
 
+    private ?AssetCacheExpirationCleaner $assetCleaner;
+
     public function __construct(
         CacheExpirationCleaner $cleaner,
         CacheWarmer $warmer,
-        ?CacheConfig $config = null
+        ?CacheConfig $config = null,
+        ?AssetCacheExpirationCleaner $assetCleaner = null
     ) {
         $this->cleaner = $cleaner;
         $this->warmer = $warmer;
         $this->config = $config ?? new CacheConfig();
+        $this->assetCleaner = $assetCleaner;
     }
 
     public function register(): void
     {
-        add_action( self::HOOK_EXPIRATION, [ $this->cleaner, 'cleanup' ] );
+        add_action( self::HOOK_EXPIRATION, [ $this, 'runExpirationCleanup' ] );
         add_action( self::HOOK_WARM, [ $this, 'runScheduledWarm' ] );
         add_action( 'init', [ $this, 'ensureSchedules' ], 20 );
+    }
+
+    public function runExpirationCleanup(): void
+    {
+        $this->cleaner->cleanup();
+        if ( null !== $this->assetCleaner ) {
+            $this->assetCleaner->cleanup();
+        }
     }
 
     public function ensureSchedules(): void

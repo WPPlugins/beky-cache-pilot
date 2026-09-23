@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Assets;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Emits preconnect / dns-prefetch hints for fonts and third-party origins (LCP / TTFB helpers).
  */

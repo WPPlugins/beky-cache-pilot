@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Admin;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Beky CachePilot logo for the WordPress admin sidebar menu.
  */

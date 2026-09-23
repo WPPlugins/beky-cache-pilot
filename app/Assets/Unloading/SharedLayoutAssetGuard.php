@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Assets\Unloading;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Prevents unloading theme and active page-builder assets on routes that share global layout.
  */
@@ -44,6 +46,11 @@ final class SharedLayoutAssetGuard
             return false;
         }
 
+        // Optional widget/feature bundles must stay unloadable via widget-scoped presets.
+        if ( $this->isOptionalBuilderHandle( $handle ) ) {
+            return false;
+        }
+
         if ( $this->isSharedLayoutRoute() ) {
             return true;
         }
@@ -57,6 +64,23 @@ final class SharedLayoutAssetGuard
         }
 
         return (bool) apply_filters( 'beky_cachepilot_asset_unload_keep_theme_builder_handle', false, $handle, $this->evaluator );
+    }
+
+    /**
+     * Elementor (and similar) feature handles that are safe to unload when unused,
+     * even on builder pages / shared layouts.
+     */
+    public function isOptionalBuilderHandle( string $handle ): bool
+    {
+        $handleLower = strtolower( $handle );
+
+        foreach ( $this->optionalBuilderHandleNeedles() as $needle ) {
+            if ( '' !== $needle && false !== strpos( $handleLower, $needle ) ) {
+                return (bool) apply_filters( 'beky_cachepilot_asset_unload_optional_builder_handle', true, $handle );
+            }
+        }
+
+        return (bool) apply_filters( 'beky_cachepilot_asset_unload_optional_builder_handle', false, $handle );
     }
 
     public function isThemeHandle( string $handle ): bool
@@ -119,12 +143,8 @@ final class SharedLayoutAssetGuard
     private function builderHandleNeedles(): array
     {
         $needles = [
-            // Elementor
+            // Elementor core layout (optional feature needles listed separately)
             'elementor',
-            'e-swiper',
-            'e-sticky',
-            'e-gallery',
-            'e-animations',
             'e-shapes',
             // WP Bakery
             'js_composer',
@@ -155,5 +175,32 @@ final class SharedLayoutAssetGuard
          * @param string[] $needles
          */
         return (array) apply_filters( 'beky_cachepilot_asset_unload_builder_handle_needles', $needles );
+    }
+
+    /**
+     * @return string[]
+     */
+    private function optionalBuilderHandleNeedles(): array
+    {
+        $needles = [
+            'e-swiper',
+            'swiper',
+            'e-gallery',
+            'elementor-gallery',
+            'photoswipe',
+            'e-animations',
+            'elementor-animations',
+            'e-sticky',
+            'elementor-sticky',
+            'elementor-dialog',
+            'share-link',
+            'elementor-waypoints',
+            'flatpickr',
+        ];
+
+        /**
+         * @param string[] $needles
+         */
+        return (array) apply_filters( 'beky_cachepilot_asset_unload_optional_builder_handle_needles', $needles );
     }
 }

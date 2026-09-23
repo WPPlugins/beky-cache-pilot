@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Optimizer;
 
+defined( 'ABSPATH' ) || exit;
+
 class Optimizer
 {
     public function optimizeHtml( string $html ): string

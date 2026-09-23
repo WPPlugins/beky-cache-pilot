@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Builders\Elementor;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Core\LegacyBridge;
 
 /**
@@ -15,6 +17,13 @@ class ElementorDynamicContentScanner
     private static array $persistedThisRequest = [];
 
     public const META_FLAGS = 'beky_cachepilot_elementor_dynamic_flags';
+
+    /**
+     * Bump when the scan rules change so flags stored by an older version are
+     * re-scanned instead of trusted (2: static dynamic tags such as Internal URL
+     * no longer force uncached delivery).
+     */
+    public const SCAN_VERSION = 2;
 
     public function __construct( ElementorDetector $detector )
     {
@@ -44,7 +53,7 @@ class ElementorDynamicContentScanner
         }
 
         $stored = $this->readFlags( $postId );
-        if ( is_array( $stored ) && ! empty( $stored['scanned'] ) ) {
+        if ( $this->isCurrentScan( $stored ) ) {
             self::$persistedThisRequest[ $postId ] = true;
 
             return $stored;
@@ -53,6 +62,7 @@ class ElementorDynamicContentScanner
         $flags = $this->scanPostMeta( $postId );
         $flags['scanned'] = true;
         $flags['scanned_at'] = time();
+        $flags['scan_version'] = self::SCAN_VERSION;
 
         update_post_meta( $postId, self::META_FLAGS, $flags );
         self::$persistedThisRequest[ $postId ] = true;
@@ -111,7 +121,7 @@ class ElementorDynamicContentScanner
         }
 
         $existing = $this->readFlags( $postId );
-        if ( is_array( $existing ) && ! empty( $existing['scanned'] ) ) {
+        if ( $this->isCurrentScan( $existing ) ) {
             return;
         }
 
@@ -127,6 +137,7 @@ class ElementorDynamicContentScanner
         $flags = $this->scanPostMeta( $postId );
         $flags['scanned'] = true;
         $flags['scanned_at'] = time();
+        $flags['scan_version'] = self::SCAN_VERSION;
 
         update_post_meta( $postId, self::META_FLAGS, $flags );
         self::$persistedThisRequest[ $postId ] = true;
@@ -327,7 +338,7 @@ class ElementorDynamicContentScanner
     {
         if ( ! empty( $settings['__dynamic__'] ) && is_array( $settings['__dynamic__'] ) ) {
             foreach ( $settings['__dynamic__'] as $value ) {
-                if ( is_string( $value ) && '' !== trim( $value ) ) {
+                if ( is_string( $value ) && '' !== trim( $value ) && $this->dynamicValueNeedsUncachedDelivery( $value ) ) {
                     return true;
                 }
             }
@@ -340,6 +351,67 @@ class ElementorDynamicContentScanner
         }
 
         return false;
+    }
+
+    /**
+     * A control's dynamic value is one or more `[elementor-tag … name="…"]`
+     * shortcodes. It only blocks caching when a tag's output can differ per
+     * visitor or over time; tags that resolve to this site's own content (e.g.
+     * "Internal URL" button links) render the same for everyone and change only
+     * when that content is saved, which already purges the page cache.
+     */
+    private function dynamicValueNeedsUncachedDelivery( string $value ): bool
+    {
+        if ( ! preg_match_all( '/\bname="([a-z0-9_\-]+)"/i', $value, $m ) ) {
+            // Unrecognised format: stay conservative.
+            return true;
+        }
+
+        $static = $this->staticDynamicTagNames();
+        foreach ( $m[1] as $name ) {
+            if ( ! in_array( strtolower( $name ), $static, true ) ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Elementor dynamic tags whose output is identical for every visitor.
+     *
+     * @return string[]
+     */
+    private function staticDynamicTagNames(): array
+    {
+        static $names = null;
+        if ( null === $names ) {
+            $names = [
+                'internal-url',
+                'site-url',
+                'site-title',
+                'site-tagline',
+                'site-logo',
+                'post-url',
+                'post-title',
+                'post-excerpt',
+                'post-featured-image',
+                'archive-url',
+                'archive-title',
+                'page-title',
+                'author-name',
+                'author-url',
+                'contact-url',
+            ];
+            /**
+             * Filters Elementor dynamic tag names treated as static (cache-safe).
+             *
+             * @param string[] $names
+             */
+            $names = array_map( 'strtolower', array_map( 'strval', (array) apply_filters( 'beky_cachepilot_elementor_static_dynamic_tags', $names ) ) );
+        }
+
+        return $names;
     }
 
     /**
@@ -367,6 +439,16 @@ class ElementorDynamicContentScanner
     /**
      * @return array<string, mixed>
      */
+    /**
+     * @param mixed $flags
+     */
+    private function isCurrentScan( $flags ): bool
+    {
+        return is_array( $flags )
+            && ! empty( $flags['scanned'] )
+            && self::SCAN_VERSION === (int) ( $flags['scan_version'] ?? 1 );
+    }
+
     private function readFlags( int $postId ): array
     {
         $stored = get_post_meta( $postId, self::META_FLAGS, true );

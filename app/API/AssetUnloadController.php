@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\API;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Assets\Unloading\AssetInventory;
 use Beky\CachePilot\Assets\Unloading\AssetUnloadBuiltinPresets;
 use Beky\CachePilot\Assets\Unloading\AssetUnloadConditionEvaluator;

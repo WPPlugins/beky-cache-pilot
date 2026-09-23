@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Cache\Page;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Restores Smart Slider 3 head assets when page-cache capture runs before SS3 injects n2 placeholders.
  */

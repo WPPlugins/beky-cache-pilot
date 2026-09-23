@@ -4,7 +4,7 @@ Tags: performance, optimization, cache, preload, compatibility
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.0.2
 License: GPLv2+
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -30,6 +30,8 @@ Works on any hosting. No server lock-in. No aggressive defaults.
 * **Built-in performance audit** — Detects oversized images, third-party scripts, unused plugin CSS, and render-blocking resources — with actionable recommendations linked to settings.
 * **Logged-in caching without duplicate pools** — One optimized guest HTML pool per URL. Logged-in visitors receive personalization on cache HIT (admin bar and user tokens restored live).
 * **Modern React dashboard** — Clear modules for cache, optimization, asset unloading, preload, compatibility, performance audit, and tools. REST API–backed settings.
+* **Optimization Intelligence** — A lightweight probe measures real LCP, CLS, INP, FCP, and TTFB, pinpoints the elements causing layout shifts or slow LCP, and offers one-click, reversible fixes. Real-visitor measurement (RUM) is off by default.
+* **Static asset cache** — Optionally serves theme, plugin, upload, and third-party CSS/JS/fonts/images from a local cache with long-lived browser cache headers.
 * **Modular by design** — Enable only what you need. Page cache, LCP/FCP optimizations, and asset unloading work independently.
 
 = How it works =
@@ -52,6 +54,7 @@ Beky Cache Pilot detects your active page builder, scans for truly dynamic conte
 * FCP / Speed Index optimization for render-blocking resources
 * Critical resource preloading and resource hints
 * TTFB link preload for LCP candidates
+* CLS protection: reserved space for images, embeds, and Elementor background videos, plus font-display: swap
 
 = Builder and e-commerce compatibility =
 
@@ -105,6 +108,14 @@ License purchase and account management links may open [beky.io](https://beky.io
 
 Subscription checkout and the customer billing portal (when licensed features use billing) are handled on Stripe-hosted pages. Billing is initiated only by a site administrator. Privacy: https://stripe.com/privacy — Terms: https://stripe.com/legal
 
+= Static asset cache: external assets (optional) =
+
+When the static asset cache is enabled and "mirror external assets" is on, your server downloads the CSS, JavaScript, font, and image files that your pages already load from third-party hosts (for example Google Fonts or a CDN) and serves local copies. Only the public file URL is requested; no visitor or site data is sent. You can exclude hosts or turn external mirroring off in the Cache tab. Each host's own privacy policy applies to those requests.
+
+= Optimization Intelligence (local only) =
+
+The performance probe reports page-speed metrics and the page element involved (tag, CSS selector, media URL) to your own site's REST API. Real-visitor measurement is off by default and sampled when enabled. The data is stored in your WordPress database only and is never sent to Beky or any third party.
+
 = Third-party scripts (optional delay feature) =
 
 When you enable third-party script delay, the plugin defers loading of scripts matching patterns you configure (defaults include Google Analytics, Google Tag Manager, Facebook, Hotjar, HubSpot, and Microsoft Clarity). Those services load in the visitor's browser per your site configuration; the plugin does not send visitor data to those providers from your server. See each provider's privacy policy for details.
@@ -146,6 +157,26 @@ Elementor, Divi, Bricks, Beaver Builder, WP Bakery (Visual Composer), and SiteOr
 
 == Changelog ==
 
+= 1.0.2 =
+* New: Optimization Intelligence — measures LCP, CLS, INP, FCP, and TTFB, attributes layout shifts and slow LCP elements, and offers one-click, reversible fixes.
+* New: Static asset cache with local mirroring and long-lived browser cache headers (off by default).
+* New: CLS layout optimizer — reserves space for images, embeds, and Elementor background videos; font-display: swap.
+* Improved: LCP detection and preloading, asset unloading presets and conditions, and cache invalidation.
+* Improved: Dashboard text fields now save when you leave the field.
+* Improved: Cache Pilot notices now render only inside Cache Pilot screens (never on the global admin notice area), and every PHP file has a direct-access guard.
+* Security: the public performance beacon is rate limited, validates and clips all input, and only accepts media from your own site; the lab probe only runs against your own site; external asset downloads refuse private network addresses.
+* Updated the bundled Beky Platform library.
+* Fixed: Full page cache now stores pages on block themes and lightweight classic themes (previously only builder-heavy pages with 5+ stylesheets were cached).
+* Fixed: The static asset cache now mirrors CSS and JavaScript files (they were rejected as text/plain).
+* Fixed: The preconnect hint to fonts.googleapis.com is no longer turned into a broken font stylesheet request.
+* Fixed: JavaScript files get long-lived browser cache headers on Apache servers that send them as text/javascript.
+* Fixed: Cache Pilot status notices now show on the Cache Pilot screen when running inside the Beky menu.
+* Fixed: "Translation loading triggered too early" notice on WordPress 6.7+.
+* Fixed: Uninstalling from WP-CLI now removes all plugin data, and uninstall removes the .htaccess files Cache Pilot created.
+* Fixed: Elementor pages whose only dynamic tags are static (for example buttons using the "Internal URL" option) are now cached; tags that change per visitor or over time still bypass the cache. Pages scanned by an earlier version are re-scanned automatically.
+* Fixed: The critical stylesheet preload now uses the exact enqueued URL (including ?ver=), so the theme stylesheet is no longer downloaded twice, and nothing is preloaded when the theme does not load style.css.
+* Fixed: Classic-theme pages that were not built with a page builder are cached even when a page builder plugin is active.
+
 = 1.0.1 =
 * Declared compatibility with WordPress 7.1.
 
@@ -153,6 +184,9 @@ Elementor, Divi, Bricks, Beaver Builder, WP Bakery (Visual Composer), and SiteOr
 * Initial release: full page cache, asset optimization, conditional asset unloading, LCP/FCP optimization, performance audit, and builder compatibility layer.
 
 == Upgrade Notice ==
+
+= 1.0.2 =
+Adds Optimization Intelligence, a static asset cache, and CLS fixes. The static asset cache and real-visitor measurement are off by default; review the new Cache and Optimization tab settings after updating.
 
 = 1.0.1 =
 Compatibility update for WordPress 7.1. No functional changes from 1.0.0.

@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Cache\Page\Capture;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Cache\Page\PageCacheHeadMerger;
 use Beky\CachePilot\Cache\Page\PageCacheHtmlInspector;
 use Beky\CachePilot\Cache\Page\PageCacheSmartSliderHeadReplenisher;

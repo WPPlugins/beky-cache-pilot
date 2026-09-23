@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Traits;
 
+defined( 'ABSPATH' ) || exit;
+
 trait SingletonTrait
 {
     private static ?self $instance = null;

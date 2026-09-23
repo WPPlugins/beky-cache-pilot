@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Assets\Unloading;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Assets\AssetSettings;
 
 /**
@@ -153,9 +155,29 @@ final class AssetUnloadRulesEngine
             return false;
         }
 
+        // Widget-scoped includes win over broad builder keeps: unload when the widget is absent.
+        foreach ( $matchingInclude as $rule ) {
+            if ( empty( $rule['widget_scoped'] ) ) {
+                continue;
+            }
+            $conditions = isset( $rule['conditions'] ) && is_array( $rule['conditions'] ) ? $rule['conditions'] : [];
+            if ( ! $this->evaluator->anyConditionMet( $conditions ) ) {
+                return true;
+            }
+        }
+
         if ( [] !== $matchingInclude ) {
             $keep = false;
             foreach ( $matchingInclude as $rule ) {
+                if ( ! empty( $rule['widget_scoped'] ) ) {
+                    // Already satisfied above; treat as keep when present.
+                    $conditions = isset( $rule['conditions'] ) && is_array( $rule['conditions'] ) ? $rule['conditions'] : [];
+                    if ( $this->evaluator->anyConditionMet( $conditions ) ) {
+                        $keep = true;
+                        break;
+                    }
+                    continue;
+                }
                 $conditions = isset( $rule['conditions'] ) && is_array( $rule['conditions'] ) ? $rule['conditions'] : [];
                 if ( $this->evaluator->anyConditionMet( $conditions ) ) {
                     $keep = true;
@@ -299,10 +321,15 @@ final class AssetUnloadRulesEngine
 
     /**
      * Never unload core builder CSS/JS when the current page actually uses that builder.
+     * Optional Elementor widget bundles (Swiper, gallery, animations, …) are left to widget-scoped rules.
      */
     private function isCriticalBuilderHandle( string $handle ): bool
     {
         $handleLower = strtolower( $handle );
+
+        if ( $this->layoutGuard->isOptionalBuilderHandle( $handle ) ) {
+            return false;
+        }
 
         if ( $this->layoutGuard->isThemeOrBuilderHandle( $handle ) ) {
             if ( $this->evaluator->isAnyBuilderBuiltPage() || $this->evaluator->hasGlobalSiteLayout() ) {

@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Contracts;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Normalizes Beky CachePilot settings arrays for storage and API responses.
  */

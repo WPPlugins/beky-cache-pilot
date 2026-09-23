@@ -1,12 +1,6 @@
 <?php
 /**
- * Per-plugin settings store. Each registered feature plugin owns one
- * Settings instance; defaults come from the feature plugin's
- * settings_schema and are merged + sanitized generically.
- *
- * Sanitization is shallow + structural — feature plugins can hook
- * `BEKY_PLATFORM_sanitize_settings` (slug-scoped) to enforce
- * field-specific validation.
+ * Per-plugin settings store with schema defaults and sanitization.
  *
  * @package Beky_Platform
  */
@@ -43,7 +37,7 @@ class Settings {
 	}
 
 	public function get(): array {
-		$saved = Multisite::get_migrated_option( $this->option_key, [] );
+		$saved = Multisite::get_option( $this->option_key, [] );
 		if ( ! is_array( $saved ) ) {
 			$saved = [];
 		}
@@ -58,16 +52,15 @@ class Settings {
 		$sanitized['version']    = (int) $current['version'] + 1;
 		$sanitized['updated_at'] = time();
 
-		Multisite::update_migrated_option( $this->option_key, $sanitized );
+		Multisite::update_option( $this->option_key, $sanitized );
 
 		do_action( 'beky_platform_settings_saved', $this->slug, $sanitized, $current );
 		return $sanitized;
 	}
 
 	public function install_defaults(): void {
-		$sentinel = new \stdClass();
-		if ( $sentinel === Multisite::get_migrated_option( $this->option_key, $sentinel ) ) {
-			Multisite::update_migrated_option( $this->option_key, $this->defaults );
+		if ( false === Multisite::get_option( $this->option_key, false ) ) {
+			Multisite::update_option( $this->option_key, $this->defaults );
 		}
 	}
 

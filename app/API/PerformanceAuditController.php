@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\API;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Audit\PageHtmlFetcher;
 use Beky\CachePilot\Audit\PerformanceAuditScanner;
 use Beky\CachePilot\Contracts\RestAuthorizable;

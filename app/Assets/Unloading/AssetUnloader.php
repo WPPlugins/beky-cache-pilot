@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Assets\Unloading;
 
+defined( 'ABSPATH' ) || exit;
+
 use Beky\CachePilot\Assets\AssetSettings;
 
 /**

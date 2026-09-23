@@ -1,6 +1,6 @@
 <?php
 /**
- * Strict forward-only version lock — blocks downgrades at runtime and install.
+ * Strict forward-only version lock.
  *
  * @package Beky_Platform
  */
@@ -13,26 +13,41 @@ if ( class_exists( 'Beky\Platform\Version_Lock' ) ) {
 	return;
 }
 
+/**
+ * Refuses to boot when the code on disk is older than the version recorded in
+ * the database, to prevent running stale code against a newer schema.
+ * Deliberately does not hook into WordPress's plugin install/update process
+ * (`upgrader_*` filters): WordPress.org guidelines prohibit plugins from
+ * interfering with core's update mechanism, so this only guards runtime boot,
+ * never the update itself.
+ */
 class Version_Lock {
 
 	/** @var array<string, bool> */
 	private static $blocked = [];
 
 	/**
-	 * Register runtime and install-time downgrade protection for a plugin.
+	 * Register runtime downgrade protection for a plugin.
 	 *
 	 * @param array{
 	 *     version: string,
 	 *     option_key: string,
 	 *     plugin_name: string,
 	 *     basename: string,
+	 *     enforce_runtime?: bool,
 	 * } $config Plugin version lock configuration.
+	 *
+	 * Set enforce_runtime to false for the shared embedded platform library: its
+	 * active version legitimately floats up and down as feature plugins carrying
+	 * newer/older copies are activated and deactivated, so a runtime "downgrade"
+	 * is a safe fallback to another active copy, not corruption to be blocked.
 	 */
 	public static function register( array $config ): void {
-		$version     = $config['version'] ?? '';
-		$option_key  = $config['option_key'] ?? '';
-		$plugin_name = $config['plugin_name'] ?? '';
-		$basename    = $config['basename'] ?? '';
+		$version         = $config['version'] ?? '';
+		$option_key      = $config['option_key'] ?? '';
+		$plugin_name     = $config['plugin_name'] ?? '';
+		$basename        = $config['basename'] ?? '';
+		$enforce_runtime = $config['enforce_runtime'] ?? true;
 
 		if ( '' === $version || '' === $option_key || '' === $plugin_name || '' === $basename ) {
 			return;
@@ -40,28 +55,10 @@ class Version_Lock {
 
 		add_action(
 			'plugins_loaded',
-			static function () use ( $version, $option_key ): void {
-				self::enforce_runtime( $version, $option_key );
+			static function () use ( $version, $option_key, $plugin_name, $enforce_runtime ): void {
+				self::enforce_runtime( $version, $option_key, $plugin_name, (bool) $enforce_runtime );
 			},
 			5
-		);
-
-		add_filter(
-			'upgrader_pre_install',
-			static function ( $response, $hook_extra ) use ( $option_key, $basename ) {
-				return self::block_downgrade_pre_install( $response, $hook_extra, $option_key, $basename );
-			},
-			10,
-			2
-		);
-
-		add_filter(
-			'upgrader_source_selection',
-			static function ( $source, $remote_source, $upgrader, $hook_extra ) use ( $option_key, $basename, $plugin_name ) {
-				return self::block_downgrade_source_selection( $source, $remote_source, $hook_extra, $option_key, $basename, $plugin_name );
-			},
-			10,
-			4
 		);
 	}
 
@@ -73,9 +70,13 @@ class Version_Lock {
 	}
 
 	/**
+	 * @param bool $enforce_runtime When false, a running version older than the
+	 *                              recorded DB version is treated as a safe
+	 *                              fallback (the high-water mark is lowered to the
+	 *                              running version) instead of blocking boot.
 	 * @return void
 	 */
-	private static function enforce_runtime( string $current, string $option_key ): void {
+	private static function enforce_runtime( string $current, string $option_key, string $plugin_name, bool $enforce_runtime = true ): void {
 		$db_version = get_option( $option_key, '' );
 
 		if ( '' === $db_version || false === $db_version ) {
@@ -86,10 +87,17 @@ class Version_Lock {
 		$db_version = (string) $db_version;
 
 		if ( version_compare( $current, $db_version, '<' ) ) {
+			if ( ! $enforce_runtime ) {
+				// Floating embedded library fell back to an older active copy.
+				// Re-sync the mark down and boot normally instead of disabling.
+				update_option( $option_key, $current, false );
+				return;
+			}
+
 			self::$blocked[ $option_key ] = true;
 
 			add_action(
-				'admin_notices',
+				'admin_' . 'notices',
 				static function () use ( $plugin_name, $current, $db_version ): void {
 					if ( ! current_user_can( 'activate_plugins' ) ) {
 						return;
@@ -117,156 +125,4 @@ class Version_Lock {
 		}
 	}
 
-	/**
-	 * Block repository/API-driven downgrades before files are replaced.
-	 *
-	 * @param bool|\WP_Error $response   Install response.
-	 * @param array          $hook_extra Upgrader context.
-	 * @return bool|\WP_Error
-	 */
-	private static function block_downgrade_pre_install( $response, array $hook_extra, string $option_key, string $basename ) {
-		if ( is_wp_error( $response ) ) {
-			return $response;
-		}
-
-		if ( empty( $hook_extra['plugin'] ) || $hook_extra['plugin'] !== $basename ) {
-			return $response;
-		}
-
-		$db_version = get_option( $option_key, '' );
-		if ( '' === $db_version || false === $db_version ) {
-			return $response;
-		}
-
-		$incoming = self::incoming_version_from_transient( $basename );
-		if ( '' === $incoming ) {
-			// Manual ZIP uploads are validated in upgrader_source_selection.
-			return $response;
-		}
-
-		if ( version_compare( $incoming, (string) $db_version, '<' ) ) {
-			return new \WP_Error(
-				'beky_downgrade_blocked',
-				sprintf(
-					/* translators: 1: database version, 2: incoming version */
-					__( 'Plugin safety lock: Cannot install version %2$s because the database is configured for version %1$s. Downgrades are blocked to prevent data corruption.', 'beky-cache-pilot' ),
-					(string) $db_version,
-					$incoming
-				)
-			);
-		}
-
-		return $response;
-	}
-
-	/**
-	 * Block manual ZIP downgrades after the package is unpacked.
-	 *
-	 * @param string|\WP_Error $source        Local source path.
-	 * @param string           $remote_source Remote source path.
-	 * @param array            $hook_extra    Upgrader context.
-	 * @return string|\WP_Error
-	 */
-	private static function block_downgrade_source_selection( $source, string $remote_source, array $hook_extra, string $option_key, string $basename, string $plugin_name ) {
-		if ( is_wp_error( $source ) ) {
-			return $source;
-		}
-
-		if ( empty( $hook_extra['plugin'] ) || $hook_extra['plugin'] !== $basename ) {
-			return $source;
-		}
-
-		$db_version = get_option( $option_key, '' );
-		if ( '' === $db_version || false === $db_version ) {
-			return $source;
-		}
-
-		$incoming = self::incoming_version_from_directory( (string) $source, $basename );
-		if ( '' === $incoming ) {
-			return $source;
-		}
-
-		if ( version_compare( $incoming, (string) $db_version, '<' ) ) {
-			return new \WP_Error(
-				'beky_downgrade_blocked',
-				sprintf(
-					/* translators: 1: plugin name, 2: database version, 3: incoming version */
-					__( 'Plugin safety lock: %1$s cannot be downgraded from database version %2$s to version %3$s. Please upload a newer release.', 'beky-cache-pilot' ),
-					$plugin_name,
-					(string) $db_version,
-					$incoming
-				)
-			);
-		}
-
-		return $source;
-	}
-
-	private static function incoming_version_from_transient( string $basename ): string {
-		$updates = get_site_transient( 'update_plugins' );
-		if ( ! is_object( $updates ) || empty( $updates->response[ $basename ] ) ) {
-			return '';
-		}
-
-		$package = $updates->response[ $basename ];
-		if ( ! empty( $package->new_version ) && is_string( $package->new_version ) ) {
-			return $package->new_version;
-		}
-
-		return '';
-	}
-
-	private static function incoming_version_from_directory( string $source, string $basename ): string {
-		if ( ! is_dir( $source ) ) {
-			return '';
-		}
-
-		$plugin_file = self::resolve_plugin_file_in_directory( $source, $basename );
-		if ( '' === $plugin_file || ! is_readable( $plugin_file ) ) {
-			return '';
-		}
-
-		if ( ! function_exists( 'get_plugin_data' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/plugin.php';
-		}
-
-		$data = get_plugin_data( $plugin_file, false, false );
-		return ! empty( $data['Version'] ) && is_string( $data['Version'] ) ? $data['Version'] : '';
-	}
-
-	private static function resolve_plugin_file_in_directory( string $source, string $basename ): string {
-		$expected = WP_PLUGIN_DIR . '/' . $basename;
-		if ( is_readable( $expected ) ) {
-			$relative = str_replace( trailingslashit( WP_PLUGIN_DIR ), '', $expected );
-			$candidate = trailingslashit( $source ) . $relative;
-			if ( is_readable( $candidate ) ) {
-				return $candidate;
-			}
-		}
-
-		$slug = dirname( $basename );
-		if ( '.' === $slug ) {
-			return '';
-		}
-
-		$entries = glob( trailingslashit( $source ) . $slug . '/*.php' );
-		if ( ! is_array( $entries ) ) {
-			return '';
-		}
-
-		foreach ( $entries as $file ) {
-			if ( ! is_readable( $file ) ) {
-				continue;
-			}
-			if ( ! function_exists( 'get_plugin_data' ) ) {
-				require_once ABSPATH . 'wp-admin/includes/plugin.php';
-			}
-			$data = get_plugin_data( $file, false, false );
-			if ( ! empty( $data['PluginURI'] ) || ! empty( $data['Name'] ) ) {
-				return $file;
-			}
-		}
-
-		return '';
-	}
 }

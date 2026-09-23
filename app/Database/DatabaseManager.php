@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Database;
 
+defined( 'ABSPATH' ) || exit;
+
 class DatabaseManager
 {
     public function getOption( string $name, $default = null )

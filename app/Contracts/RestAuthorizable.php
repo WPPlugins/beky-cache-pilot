@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Contracts;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Authorization gate for REST routes (capability + optional request checks).
  */

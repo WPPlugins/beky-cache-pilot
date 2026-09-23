@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Cache\Page;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Full page cache debug: X-Beky-CachePilot-Cache header (WP_DEBUG) and HTML source hints for administrators.
  */

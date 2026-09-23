@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Assets;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Delays third-party scripts until the first user interaction (mousemove, scroll, click, touchstart, keydown).
  */

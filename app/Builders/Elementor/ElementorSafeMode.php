@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Builders\Elementor;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Conservative defaults: no-cache headers and DONOTCACHEPAGE for Elementor editor / preview only.
  * Full-page cache bypass for dynamic widgets is handled by {@see ElementorSafeCachePolicy} and {@see \Beky\CachePilot\Cache\Page\CacheBypass}.

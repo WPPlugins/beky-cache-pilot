@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Cache;
 
+defined( 'ABSPATH' ) || exit;
+
 interface CacheManagerInterface
 {
     public function get( string $key );

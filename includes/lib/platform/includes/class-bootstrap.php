@@ -2,13 +2,6 @@
 /**
  * Public registration API for feature plugins.
  *
- * Usage from a feature plugin's main file (after `plugins_loaded` priority 6):
- *
- *   add_action( 'plugins_loaded', static function () {
- *       if ( ! class_exists( 'Beky\\\\Platform\\\\Bootstrap' ) ) { return; }
- *       Beky\Platform\Bootstrap::register_plugin( [ ... ] );
- *   }, 10 );
- *
  * @package Beky_Platform
  */
 

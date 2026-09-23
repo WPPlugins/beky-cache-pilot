@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Builders\Standard;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Safe detection for common shortcode/page builders (WP Bakery, Beaver Builder, SiteOrigin).
  */
@@ -135,6 +137,12 @@ final class StandardBuilderDetector
 
         // phpcs:disable WordPress.Security.NonceVerification.Recommended -- Builder editor detection via public query args.
         if ( isset( $_GET['vc_action'] ) ) {
+            // Any vc_action inside wp-admin is an editor request; on the front end
+            // only the known inline-editor actions are.
+            if ( is_admin() ) {
+                return true;
+            }
+
             $action = sanitize_key( (string) wp_unslash( $_GET['vc_action'] ) );
             if ( in_array( $action, [ 'vc_inline', 'vc_editable', 'vc_load_shortcode', 'preload' ], true ) ) {
                 return true;
@@ -144,11 +152,9 @@ final class StandardBuilderDetector
         if ( ! empty( $_GET['vc_editable'] ) ) {
             return true;
         }
-
-        $isAdminVcAction = is_admin() && isset( $_GET['vc_action'] );
         // phpcs:enable WordPress.Security.NonceVerification.Recommended
 
-        return $isAdminVcAction;
+        return false;
     }
 
     public function isBeaverBuilderEditorRequest(): bool

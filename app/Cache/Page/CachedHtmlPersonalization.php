@@ -2,6 +2,8 @@
 
 namespace Beky\CachePilot\Cache\Page;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Neutralizes per-user strings in stored HTML; restores them and the admin bar on cache HIT.
  */

@@ -18,7 +18,11 @@ final class HookCompat
 
         add_filter(
             $current,
-            static function ( $value, ...$args ) use ( $legacy ) {
+            /*
+             * $value defaults to null: WP-Cron fires scheduled hooks via
+             * do_action_ref_array( $hook, [] ), which passes zero arguments.
+             */
+            static function ( $value = null, ...$args ) use ( $legacy ) {
                 if ( ! has_filter( $legacy ) ) {
                     return $value;
                 }

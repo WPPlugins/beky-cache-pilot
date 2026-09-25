@@ -4,7 +4,7 @@ Tags: performance, optimization, cache, preload, compatibility
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.3
+Stable tag: 1.0.4
 License: GPLv2+
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -167,6 +167,9 @@ Elementor, Divi, Bricks, Beaver Builder, WP Bakery (Visual Composer), and SiteOr
 
 == Changelog ==
 
+= 1.0.4 =
+* Fixed: A PHP fatal error (ArgumentCountError in HookCompat) when WP-Cron ran the scheduled cache warm and cache expiration cleanup jobs. These background jobs now run normally again.
+
 = 1.0.3 =
 * Added a product video and a "What's new" section to the plugin description. No code changes.
 
@@ -197,6 +200,9 @@ Elementor, Divi, Bricks, Beaver Builder, WP Bakery (Visual Composer), and SiteOr
 * Initial release: full page cache, asset optimization, conditional asset unloading, LCP/FCP optimization, performance audit, and builder compatibility layer.
 
 == Upgrade Notice ==
+
+= 1.0.4 =
+Bug fix: stops a PHP fatal error during scheduled cache warming and cache cleanup. Recommended for all sites.
 
 = 1.0.3 =
 Documentation-only update (plugin description and video). No code changes from 1.0.2.

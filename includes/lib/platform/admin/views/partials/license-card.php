@@ -52,7 +52,7 @@ if ( $is_released ) {
 	$released_credits_used = (int) ( $rc['used'] ?? 0 );
 }
 
-$has_stats     = $is_active && ( $state['plan'] || $summary['total'] > 0 || $state['renewal_at'] );
+$has_stats     = $is_active && ( $state['plan'] || $summary['total'] > 0 || $state['renewal_at'] || $state['expires_at'] );
 $pill          = $is_active ? 'is-ok' : ( $is_released ? 'is-muted' : 'is-warn' );
 $display_value = ( $is_active || $is_released ) ? License::mask_key( $key ) : $key;
 $initial       = strtoupper( substr( (string) $p['name'], 0, 1 ) );
@@ -96,6 +96,16 @@ if ( $has_stats ) {
 			'class' => 'opl-plan-tile--renew',
 			'label' => __( 'Renews', 'beky-cache-pilot' ),
 			'value' => wp_date( get_option( 'date_format' ), (int) $state['renewal_at'] ),
+		];
+	}
+	// Licenses issued by Orthoplex carry a hard end date instead of a renewal.
+	// The server sends the instant after the last usable day (UTC), so step
+	// back one second to show the day the license actually works through.
+	if ( $state['expires_at'] ) {
+		$plan_tiles[] = [
+			'class' => 'opl-plan-tile--renew',
+			'label' => __( 'Valid until', 'beky-cache-pilot' ),
+			'value' => date_i18n( get_option( 'date_format' ), (int) $state['expires_at'] - 1, true ),
 		];
 	}
 }
@@ -199,7 +209,8 @@ $center_tiles = array_slice( $plan_tiles, 2, 2 );
 						<?php esc_html_e( 'Open', 'beky-cache-pilot' ); ?>
 					</a>
 				<?php endif; ?>
-				<?php if ( $is_admin ) : ?>
+				<?php /* Licenses issued by Orthoplex can only be released by Orthoplex. */ ?>
+				<?php if ( $is_admin && $license->can_self_release() ) : ?>
 					<button type="button" class="oab-btn oab-btn-danger" data-license-release="<?php echo esc_attr( $slug ); ?>">
 						<?php esc_html_e( 'Release', 'beky-cache-pilot' ); ?>
 					</button>

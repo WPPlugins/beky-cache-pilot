@@ -39,6 +39,10 @@ class CacheInvalidator
      */
     public function onSavePost( $postId, $post ): void
     {
+        if ( CacheWarmer::isWarmerRequest() ) {
+            return;
+        }
+
         if ( wp_is_post_revision( $postId ) ) {
             return;
         }
@@ -60,6 +64,10 @@ class CacheInvalidator
 
     public function onDeletedPost( $postId ): void
     {
+        if ( CacheWarmer::isWarmerRequest() ) {
+            return;
+        }
+
         $this->cacheManager->purgePost( (int) $postId );
     }
 
@@ -70,6 +78,10 @@ class CacheInvalidator
      */
     public function onTransitionPostStatus( $newStatus, $oldStatus, $post ): void
     {
+        if ( CacheWarmer::isWarmerRequest() ) {
+            return;
+        }
+
         if ( ! $post instanceof \WP_Post ) {
             return;
         }
@@ -85,14 +97,23 @@ class CacheInvalidator
 
     public function purgeAllCaches(): void
     {
+        if ( CacheWarmer::isWarmerRequest() ) {
+            return;
+        }
+
         $this->cacheManager->purgeAll();
     }
 
     /**
-     * Purge HTML + mirrored assets, then warm pages so fresh CSS/JS/images/fonts are re-cached.
+     * Purge HTML + mirrored assets, then queue a background warm so fresh CSS/JS/images/fonts
+     * are re-cached. Warming never runs inside the request that triggered the purge.
      */
     public function purgeAllAndWarmAfterStyleChange(): void
     {
+        if ( CacheWarmer::isWarmerRequest() ) {
+            return;
+        }
+
         $this->purgeAllCaches();
 
         if ( null === $this->warmer || ! $this->cacheManager->getConfig()->isEnabled() ) {
@@ -103,8 +124,7 @@ class CacheInvalidator
             return;
         }
 
-        $limit = (int) apply_filters( 'beky_cachepilot_cache_warm_scheduled_limit', 25 );
-        $this->warmer->warmAll( max( 1, $limit ) );
+        CacheScheduler::queueFullWarm();
     }
 
     /**
@@ -162,8 +182,13 @@ class CacheInvalidator
     {
         $this->cacheManager->purgePost( $postId );
 
-        if ( null !== $this->warmer ) {
-            $this->warmer->maybeWarmPost( $postId );
+        if ( null === $this->warmer ) {
+            return;
+        }
+
+        $config = $this->cacheManager->getConfig();
+        if ( $config->isEnabled() && $config->isWarmingEnabled() && $config->isWarmOnPublishEnabled() ) {
+            CacheScheduler::queuePostWarm( $postId );
         }
     }
 }

@@ -54,6 +54,11 @@ class License {
 			'expires_at'   => 0,
 			'renewal_at'   => 0,
 			'mbg_until'    => 0,
+			// Licenses issued by Orthoplex directly (demos / client quotas) can
+			// only be released by Orthoplex. Permissive default so a server that
+			// does not send the flag behaves exactly as before.
+			'custom'           => false,
+			'can_self_release' => true,
 			'credits'      => [
 				'granted'         => 0,
 				'used'            => 0,
@@ -255,6 +260,12 @@ class License {
 	 * (`manage_options`); this method does not re-check.
 	 */
 	public function release(): array {
+		if ( ! $this->can_self_release() ) {
+			return $this->fail(
+				'release_not_allowed',
+				__( 'This license was issued by Orthoplex and can only be released by Orthoplex. Please contact your Orthoplex representative.', 'beky-cache-pilot' )
+			);
+		}
 		$token = $this->token();
 		if ( '' === $token ) {
 			// No active session to invalidate server-side. Still leave a
@@ -273,6 +284,15 @@ class License {
 			$this->mark_released( $this->state() );
 		}
 		return $resp;
+	}
+
+	/**
+	 * Whether this site's admin may release the license. False for licenses
+	 * Orthoplex issued directly; the server enforces the same rule, this lets the
+	 * UI hide the button and avoids a pointless round trip.
+	 */
+	public function can_self_release(): bool {
+		return false !== ( $this->state()['can_self_release'] ?? true );
 	}
 
 	/**
@@ -413,6 +433,8 @@ class License {
 			'renewal_at' => (int) ( $data['renewal_at'] ?? 0 ),
 			'mbg_until'  => (int) ( $data['mbg_until'] ?? 0 ),
 			'features'   => is_array( $data['features'] ?? null ) ? $data['features'] : [],
+			'custom'           => ! empty( $data['custom'] ),
+			'can_self_release' => array_key_exists( 'can_self_release', $data ) ? (bool) $data['can_self_release'] : true,
 		];
 		if ( isset( $data['credits'] ) && is_array( $data['credits'] ) ) {
 			$c = $data['credits'];

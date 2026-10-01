@@ -125,6 +125,21 @@ class Api_Client {
 			$headers['Authorization'] = 'Bearer ' . $token;
 		}
 
+		/**
+		 * Lets a feature plugin attach extra request headers (for example the
+		 * `X-Orthoplex-Run-*` labels that group AI calls in the server's usage
+		 * log). Servers that do not read a header simply ignore it.
+		 *
+		 * @param array<string, string> $headers Headers about to be sent.
+		 * @param string                $path    API path relative to the base URL.
+		 * @param string                $method  HTTP method.
+		 */
+		$filtered = apply_filters( 'beky_platform_request_headers', $headers, $path, $method );
+		if ( is_array( $filtered ) ) {
+			// Identity and auth headers are not negotiable.
+			$headers = array_merge( $filtered, array_intersect_key( $headers, array_flip( [ 'Authorization', 'X-Site-Id' ] ) ) );
+		}
+
 		$timeout = $this->resolve_timeout( $path, $method );
 
 		$args = [

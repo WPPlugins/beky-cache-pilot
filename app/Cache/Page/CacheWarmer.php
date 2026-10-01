@@ -11,7 +11,29 @@ use Beky\CachePilot\Helpers\DebugLog;
  */
 final class CacheWarmer
 {
+    public const USER_AGENT = 'Beky-CachePilot-Cache-Warmer/1.0';
+
+    /** Request header that marks a fetch made by the warmer. */
+    public const REQUEST_HEADER = 'X-Beky-CachePilot-Warm';
+
+    /** Option holding the cross-process lock: "<expires_at>|<token>". */
+    public const LOCK_OPTION = 'beky_cachepilot_warm_lock';
+
+    /** A crashed run releases the lock after this many seconds. */
+    private const LOCK_TTL = 600;
+
+    /** Per-page HTTP timeout, in seconds. */
+    private const REQUEST_TIMEOUT = 10;
+
+    /** Hard cap on one warm run, in seconds. */
+    private const RUN_TIME_BUDGET = 120;
+
+    /** Pause between page fetches, in microseconds. */
+    private const PAUSE_BETWEEN_URLS = 250000;
+
     private CacheConfig $config;
+
+    private ?string $lockToken = null;
 
     public function __construct( ?CacheConfig $config = null )
     {
@@ -23,10 +45,51 @@ final class CacheWarmer
      */
     public function warmAll( int $limit = 50 ): array
     {
-        $limit = max( 1, min( 200, $limit ) );
-        $urls = $this->collectUrls( $limit );
+        if ( self::isWarmerRequest() ) {
+            return self::emptyResult();
+        }
 
-        return $this->warmUrls( $urls );
+        if ( ! $this->acquireLock() ) {
+            DebugLog::write( 'Cache warm skipped: another warm run holds the lock.' );
+
+            return self::emptyResult();
+        }
+
+        try {
+            $limit = max( 1, min( 200, $limit ) );
+
+            return $this->warmUrls( $this->collectUrls( $limit ) );
+        } finally {
+            $this->releaseLock();
+        }
+    }
+
+    /**
+     * True when the current request was made by the warmer itself. Purging or warming from
+     * inside such a request is what lets one warm run start the next one.
+     */
+    public static function isWarmerRequest(): bool
+    {
+        $header = 'HTTP_' . strtoupper( str_replace( '-', '_', self::REQUEST_HEADER ) );
+        if ( ! empty( $_SERVER[ $header ] ) ) {
+            return true;
+        }
+
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Compared only.
+        $agent = isset( $_SERVER['HTTP_USER_AGENT'] ) ? (string) wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) : '';
+
+        return 0 === strpos( $agent, 'Beky-CachePilot-Cache-Warmer' );
+    }
+
+    /**
+     * Drop the warm lock regardless of owner (deactivation, uninstall, schedule reset).
+     */
+    public static function clearLock(): void
+    {
+        global $wpdb;
+
+        $wpdb->delete( $wpdb->options, [ 'option_name' => self::LOCK_OPTION ] );
+        wp_cache_delete( self::LOCK_OPTION, 'options' );
     }
 
     /**
@@ -38,8 +101,15 @@ final class CacheWarmer
         $skipped = 0;
         $failed = 0;
         $processed = [];
+        $deadline = microtime( true ) + self::RUN_TIME_BUDGET;
+        $fetched = 0;
 
         foreach ( $urls as $url ) {
+            if ( microtime( true ) >= $deadline ) {
+                DebugLog::write( 'Cache warm stopped: run time budget of ' . self::RUN_TIME_BUDGET . 's reached.' );
+                break;
+            }
+
             $url = esc_url_raw( (string) $url );
             if ( '' === $url ) {
                 ++$skipped;
@@ -51,8 +121,13 @@ final class CacheWarmer
                 continue;
             }
 
+            if ( $fetched > 0 ) {
+                usleep( self::PAUSE_BETWEEN_URLS );
+            }
+
             $result = $this->warmUrl( $url );
             $processed[] = $url;
+            ++$fetched;
 
             if ( true === $result ) {
                 ++$warmed;
@@ -79,18 +154,19 @@ final class CacheWarmer
     public function warmUrl( string $url )
     {
         $url = esc_url_raw( trim( $url ) );
-        if ( '' === $url || $this->shouldSkipUrl( $url ) ) {
+        if ( '' === $url || $this->shouldSkipUrl( $url ) || self::isWarmerRequest() ) {
             return null;
         }
 
         $response = wp_remote_get(
             $url,
             [
-                'timeout' => 45,
+                'timeout' => self::REQUEST_TIMEOUT,
                 'redirection' => 5,
                 'sslverify' => apply_filters( 'beky_cachepilot_cache_warm_sslverify', true, $url ),
                 'headers' => [
-                    'User-Agent' => 'Beky-CachePilot-Cache-Warmer/1.0',
+                    'User-Agent' => self::USER_AGENT,
+                    self::REQUEST_HEADER => '1',
                     'Cache-Control' => 'no-cache',
                     'Accept' => 'text/html',
                 ],
@@ -144,6 +220,77 @@ final class CacheWarmer
         if ( $postId === $frontId || $postId === $postsPageId ) {
             $this->warmUrl( home_url( '/' ) );
         }
+    }
+
+    /**
+     * Take the site-wide warm lock. The INSERT IGNORE on the unique option_name is atomic, so
+     * only one process can win it (add_option() is not: it upserts).
+     */
+    private function acquireLock(): bool
+    {
+        global $wpdb;
+
+        $token = wp_generate_password( 20, false );
+        $value = ( time() + self::LOCK_TTL ) . '|' . $token;
+
+        for ( $attempt = 0; $attempt < 2; ++$attempt ) {
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Atomic lock; must bypass the options cache.
+            $inserted = $wpdb->query(
+                $wpdb->prepare(
+                    "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')",
+                    self::LOCK_OPTION,
+                    $value
+                )
+            );
+
+            if ( 1 === (int) $inserted ) {
+                $this->lockToken = $value;
+                wp_cache_delete( self::LOCK_OPTION, 'options' );
+
+                return true;
+            }
+
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Read the live lock row, not a cached copy.
+            $current = (string) $wpdb->get_var(
+                $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::LOCK_OPTION )
+            );
+            $expiresAt = (int) strtok( $current, '|' );
+
+            if ( '' !== $current && $expiresAt > time() ) {
+                return false;
+            }
+
+            // Expired (a run crashed): remove exactly that row, then retry once.
+            $wpdb->delete( $wpdb->options, [ 'option_name' => self::LOCK_OPTION, 'option_value' => $current ] );
+        }
+
+        return false;
+    }
+
+    private function releaseLock(): void
+    {
+        global $wpdb;
+
+        if ( null === $this->lockToken ) {
+            return;
+        }
+
+        $wpdb->delete( $wpdb->options, [ 'option_name' => self::LOCK_OPTION, 'option_value' => $this->lockToken ] );
+        wp_cache_delete( self::LOCK_OPTION, 'options' );
+        $this->lockToken = null;
+    }
+
+    /**
+     * @return array{warmed: int, skipped: int, failed: int, urls: list<string>}
+     */
+    private static function emptyResult(): array
+    {
+        return [
+            'warmed' => 0,
+            'skipped' => 0,
+            'failed' => 0,
+            'urls' => [],
+        ];
     }
 
     /**

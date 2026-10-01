@@ -4,7 +4,7 @@ Tags: performance, optimization, cache, preload, compatibility
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.4
+Stable tag: 1.0.5
 License: GPLv2+
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -167,6 +167,12 @@ Elementor, Divi, Bricks, Beaver Builder, WP Bakery (Visual Composer), and SiteOr
 
 == Changelog ==
 
+= 1.0.5 =
+* Fixed: Cache warming could tie up a PHP worker for many minutes and, on Elementor sites, restart itself in a loop. Warming after a style change, a page save, or "Warm cache now" now runs in the background through WP-Cron instead of inside the request that triggered it.
+* Fixed: Only one warm run can happen at a time on a site, and a run stops after 2 minutes. Each page request times out after 10 seconds (was 45).
+* Fixed: Requests made by the cache warmer no longer purge the cache or start another warm run.
+* Improved: Several saves or builder cache clears in a row now produce a single warm run about 2 minutes later.
+
 = 1.0.4 =
 * Fixed: A PHP fatal error (ArgumentCountError in HookCompat) when WP-Cron ran the scheduled cache warm and cache expiration cleanup jobs. These background jobs now run normally again.
 
@@ -200,6 +206,9 @@ Elementor, Divi, Bricks, Beaver Builder, WP Bakery (Visual Composer), and SiteOr
 * Initial release: full page cache, asset optimization, conditional asset unloading, LCP/FCP optimization, performance audit, and builder compatibility layer.
 
 == Upgrade Notice ==
+
+= 1.0.5 =
+Important fix: stops cache warming from holding server workers for minutes and from looping on Elementor sites. Recommended for all sites.
 
 = 1.0.4 =
 Bug fix: stops a PHP fatal error during scheduled cache warming and cache cleanup. Recommended for all sites.

@@ -5,6 +5,7 @@ namespace Beky\CachePilot\API;
 defined( 'ABSPATH' ) || exit;
 
 use Beky\CachePilot\Cache\Page\CacheManager;
+use Beky\CachePilot\Cache\Page\CacheScheduler;
 use Beky\CachePilot\Cache\Page\CacheWarmer;
 use Beky\CachePilot\Contracts\RestAuthorizable;
 
@@ -73,20 +74,17 @@ final class PageCacheController
             return new \WP_REST_Response( [ 'success' => false, 'message' => 'Cache warmer unavailable.' ], 500 );
         }
 
-        $limit = (int) $request->get_param( 'limit' );
-        if ( $limit < 1 ) {
-            $limit = 50;
+        // Warming runs in WP-Cron, never inside this request: a synchronous run held a PHP
+        // worker for minutes. The run is capped by the scheduled-limit filter.
+        $queued = CacheScheduler::queueFullWarm( 0 );
+        if ( $queued ) {
+            spawn_cron();
         }
-
-        $result = $this->warmer->warmAll( $limit );
 
         return rest_ensure_response(
             [
-                'success' => true,
-                'warmed' => (int) ( $result['warmed'] ?? 0 ),
-                'skipped' => (int) ( $result['skipped'] ?? 0 ),
-                'failed' => (int) ( $result['failed'] ?? 0 ),
-                'urls' => $result['urls'] ?? [],
+                'success' => $queued,
+                'queued' => $queued,
             ]
         );
     }

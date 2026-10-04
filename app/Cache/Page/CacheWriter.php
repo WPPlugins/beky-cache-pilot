@@ -207,7 +207,7 @@ class CacheWriter
             return true;
         }
 
-        $items = scandir( $directory, SCANDIR_SORT_NONE );
+        $items = @scandir( $directory, SCANDIR_SORT_NONE );
         if ( false === $items ) {
             return false;
         }

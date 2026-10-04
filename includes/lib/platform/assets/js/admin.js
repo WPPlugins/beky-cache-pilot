@@ -78,10 +78,21 @@
 	 * echoed a bare untranslated string that did not say which, nor what to
 	 * do about it.
 	 */
-	function formatApiError( err ) {
-		const fallback = ( cfg.i18n && cfg.i18n.requestFailed ) || 'Request failed';
+	function formatApiError( err, fallbackMessage ) {
+		const fallback = fallbackMessage || ( cfg.i18n && cfg.i18n.requestFailed ) || 'Request failed';
 		if ( ! err ) {
 			return fallback;
+		}
+		// A login that expired, or a user without the capability: WordPress
+		// answers with a bare 403 whose message ("Sorry, you are not allowed to
+		// do that.") does not say what to do about it.
+		if ( err.code === 'rest_cookie_invalid_nonce' ) {
+			return ( cfg.i18n && cfg.i18n.sessionExpired )
+				|| 'Your session expired. Reload the page and try again.';
+		}
+		if ( err.code === 'rest_forbidden' ) {
+			return ( cfg.i18n && cfg.i18n.noPermission )
+				|| 'You do not have permission to change these settings. Ask a site administrator.';
 		}
 		if ( err.code === 'credits_exhausted' ) {
 			const data = err.data || {};
@@ -97,20 +108,41 @@
 
 	async function api( path, options ) {
 		options = options || {};
-		const res = await fetch( cfg.restUrl + path.replace( /^\/+/, '' ), {
-			method: options.method || 'GET',
-			credentials: 'same-origin',
-			headers: {
-				'Content-Type': 'application/json',
-				'X-WP-Nonce': cfg.restNonce
-			},
-			body: options.body ? JSON.stringify( options.body ) : undefined
-		} );
+		let res;
 		try {
-			return await res.json();
+			res = await fetch( cfg.restUrl + path.replace( /^\/+/, '' ), {
+				method: options.method || 'GET',
+				credentials: 'same-origin',
+				headers: {
+					'Content-Type': 'application/json',
+					'X-WP-Nonce': cfg.restNonce
+				},
+				body: options.body ? JSON.stringify( options.body ) : undefined
+			} );
+		} catch ( _e ) {
+			// Offline / DNS / connection reset: fetch rejects instead of resolving.
+			// Callers only ever read `{ ok, error }`, so hand them that, not an exception.
+			return {
+				ok: false,
+				error: {
+					code: 'network',
+					message: ( cfg.i18n && cfg.i18n.networkError ) || 'Network error. Check your connection and try again.'
+				}
+			};
+		}
+		let body;
+		try {
+			body = await res.json();
 		} catch ( _e ) {
 			return { ok: false, error: { code: 'bad_response', message: 'Invalid response' } };
 		}
+		// WordPress REST errors ({ code, message, data }) carry no `ok`; fold them
+		// into the envelope shape every caller already reads.
+		if ( body && typeof body === 'object' && typeof body.ok !== 'boolean'
+			&& typeof body.code === 'string' && typeof body.message === 'string' ) {
+			return { ok: false, error: { code: body.code, message: body.message, data: body.data } };
+		}
+		return body;
 	}
 
 	const UNSAFE_KEYS = new Set( [ '__proto__', 'constructor', 'prototype' ] );
@@ -133,6 +165,117 @@
 		}
 		Object.defineProperty( cursor, parts[ 0 ], { value, enumerable: true, writable: true, configurable: true } );
 	}
+
+	// Read-only mirror of setNestedValue: own properties only, same unsafe-key guard.
+	function getNestedValue( obj, dottedKey ) {
+		const parts = dottedKey.split( '.' );
+		if ( parts.some( ( p ) => UNSAFE_KEYS.has( p ) ) ) return undefined;
+		let cursor = obj;
+		for ( const key of parts ) {
+			if ( ! cursor || typeof cursor !== 'object' || ! Object.prototype.hasOwnProperty.call( cursor, key ) ) {
+				return undefined;
+			}
+			cursor = cursor[ key ];
+		}
+		return cursor;
+	}
+
+	/**
+	 * Show what the server actually stored. The server trims, flattens newlines,
+	 * clamps numbers and de-duplicates lists, so after a save the form can differ
+	 * from what was typed; without this the page said "Saved" next to stale text.
+	 * Mirrors collectFormFields() field-for-field. Fields the server did not
+	 * return are left alone.
+	 */
+	function applySavedToScope( scope, saved ) {
+		scope.querySelectorAll( 'input[name], select[name], textarea[name]' ).forEach( ( el ) => {
+			const rawName = el.getAttribute( 'name' );
+			const isList = rawName.endsWith( '[]' );
+			const value = getNestedValue( saved, isList ? rawName.slice( 0, -2 ) : rawName );
+			if ( value === undefined ) return;
+
+			if ( isList ) {
+				if ( el.type === 'checkbox' ) {
+					el.checked = Array.isArray( value ) && value.map( String ).indexOf( el.value ) !== -1;
+					const chip = el.closest( '.oab-chip' );
+					if ( chip ) chip.classList.toggle( 'is-on', el.checked );
+				}
+			} else if ( el.type === 'checkbox' ) {
+				el.checked = !! value;
+			} else if ( el.type === 'radio' ) {
+				el.checked = String( value ) === el.value;
+			} else if ( Array.isArray( value ) && /_words$/.test( rawName ) ) {
+				el.value = value.join( ', ' ); // CSV text input, see collectFormFields().
+			} else if ( value !== null && typeof value === 'object' ) {
+				el.value = JSON.stringify( value ); // JSON hidden input (e.g. brand.colors).
+			} else {
+				el.value = null === value ? '' : String( value );
+			}
+		} );
+	}
+
+	function saveScopeFor( node ) {
+		return node.closest( '.oab-section' ) || node.closest( '[data-form]' ) || ROOT;
+	}
+
+	// ---- Unsaved-changes tracking -------------------------------------------
+	const saveScopes = new Map(); // scope element -> its [data-save] button
+	const dirtyScopes = new Set();
+	let allowUnload = false;
+
+	function markDirty( target ) {
+		const scope = target && target.nodeType === 1 ? saveScopeFor( target ) : null;
+		if ( ! scope || ! saveScopes.has( scope ) || dirtyScopes.has( scope ) ) return;
+		dirtyScopes.add( scope );
+		scope.setAttribute( 'data-dirty', '1' );
+		const btn = saveScopes.get( scope );
+		btn.classList.add( 'is-dirty' );
+		const foot = btn.parentElement;
+		if ( foot && ! foot.querySelector( '.oab-unsaved' ) ) {
+			const note = document.createElement( 'span' );
+			note.className = 'oab-unsaved';
+			note.setAttribute( 'role', 'status' );
+			note.textContent = ( cfg.i18n && cfg.i18n.unsavedChanges ) || 'Unsaved changes';
+			foot.insertBefore( note, btn );
+		}
+	}
+
+	function clearDirty( scope ) {
+		if ( ! dirtyScopes.delete( scope ) ) return;
+		scope.removeAttribute( 'data-dirty' );
+		const btn = saveScopes.get( scope );
+		if ( btn ) {
+			btn.classList.remove( 'is-dirty' );
+			const note = btn.parentElement && btn.parentElement.querySelector( '.oab-unsaved' );
+			if ( note ) note.remove();
+		}
+	}
+
+	function onFieldEdited( e ) {
+		// Real user edits only: scripts dispatch synthetic input/change events to
+		// keep widgets in step (e.g. image-size selects), and those are not edits.
+		// Scripts that fill a form on the user's behalf (brand auto-detect) call
+		// BekyAdminForms.markDirty() explicitly.
+		if ( ! e.isTrusted ) return;
+		const el = e.target;
+		if ( el && el.getAttribute && el.getAttribute( 'name' ) ) {
+			markDirty( el );
+		}
+	}
+	ROOT.addEventListener( 'input', onFieldEdited );
+	ROOT.addEventListener( 'change', onFieldEdited );
+	window.addEventListener( 'beforeunload', ( e ) => {
+		if ( dirtyScopes.size && ! allowUnload ) {
+			e.preventDefault();
+			e.returnValue = '';
+		}
+	} );
+	window.BekyAdminForms = {
+		markDirty,
+		hasUnsaved: () => dirtyScopes.size > 0,
+		// For "Discard changes": the reload is deliberate, don't prompt twice.
+		allowUnload: () => { allowUnload = true; },
+	};
 
 	function collectFormFields( scope ) {
 		const data = {};
@@ -174,25 +317,43 @@
 
 	// Save buttons (per-feature settings forms).
 	ROOT.querySelectorAll( '[data-save]' ).forEach( ( btn ) => {
+		saveScopes.set( saveScopeFor( btn ), btn );
 		btn.addEventListener( 'click', async ( e ) => {
 			e.preventDefault();
+			if ( btn.disabled ) return;
 			const slug = activeSlug();
 			if ( ! slug ) {
 				toast( 'No active plugin', 'error' );
 				return;
 			}
-			const scope = btn.closest( '.oab-section' ) || btn.closest( '[data-form]' ) || ROOT;
+			const scope = saveScopeFor( btn );
 			const data = collectFormFields( scope );
-			btn.disabled = true;
 			const original = btn.textContent;
+			btn.disabled = true;
 			btn.textContent = '…';
-			const resp = await api( 'plugins/' + slug + '/settings', { method: 'POST', body: data } );
-			btn.disabled = false;
-			btn.textContent = original;
-			if ( resp.ok ) {
+			let resp;
+			try {
+				resp = await api( 'plugins/' + slug + '/settings', { method: 'POST', body: data } );
+			} catch ( _err ) {
+				resp = null; // api() resolves for every transport/HTTP failure; this is a last line of defence.
+			} finally {
+				// Whatever happened, the button must never stay stuck on "…".
+				btn.disabled = false;
+				btn.textContent = original;
+			}
+
+			if ( resp && resp.ok ) {
+				if ( resp.data && scope.hasAttribute( 'data-sync-after-save' ) ) {
+					applySavedToScope( scope, resp.data );
+					// Widgets the generic sync can't redraw (colour swatches, logo preview…) listen for this.
+					document.dispatchEvent( new CustomEvent( 'oab:settings-saved', {
+						detail: { section: btn.getAttribute( 'data-save' ), scope, data: resp.data }
+					} ) );
+				}
+				clearDirty( scope );
 				toast( cfg.i18n.saved, 'success' );
 			} else {
-				toast( ( resp.error && resp.error.message ) || cfg.i18n.saveFailed, 'error' );
+				toast( formatApiError( resp && resp.error, cfg.i18n.saveFailed ), 'error' );
 			}
 		} );
 	} );

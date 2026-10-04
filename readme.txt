@@ -4,7 +4,7 @@ Tags: performance, optimization, cache, preload, compatibility
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.5
+Stable tag: 1.0.6
 License: GPLv2+
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -167,6 +167,13 @@ Elementor, Divi, Bricks, Beaver Builder, WP Bakery (Visual Composer), and SiteOr
 
 == Changelog ==
 
+= 1.0.6 =
+* Fixed: Requests made by the cache warmer are now recognised with a secret, site-specific token, so a visitor can no longer fake a warmer request to stop the cache from being purged.
+* Fixed: A background warm that finds another warm already running is retried later instead of being dropped.
+* Fixed: A pending background warm is kept if it cannot be moved to an earlier time.
+* Fixed: Two WP-Cron workers picking up the same queued warm no longer run it twice in a row.
+* Fixed: PHP warnings when cache folders are removed while a purge is running.
+
 = 1.0.5 =
 * Fixed: Cache warming could tie up a PHP worker for many minutes and, on Elementor sites, restart itself in a loop. Warming after a style change, a page save, or "Warm cache now" now runs in the background through WP-Cron instead of inside the request that triggered it.
 * Fixed: Only one warm run can happen at a time on a site, and a run stops after 2 minutes. Each page request times out after 10 seconds (was 45).
@@ -206,6 +213,9 @@ Elementor, Divi, Bricks, Beaver Builder, WP Bakery (Visual Composer), and SiteOr
 * Initial release: full page cache, asset optimization, conditional asset unloading, LCP/FCP optimization, performance audit, and builder compatibility layer.
 
 == Upgrade Notice ==
+
+= 1.0.6 =
+Hardens the cache warming fix from 1.0.5: warmer requests can no longer be faked, and queued warms are no longer dropped or doubled. Recommended for all sites.
 
 = 1.0.5 =
 Important fix: stops cache warming from holding server workers for minutes and from looping on Elementor sites. Recommended for all sites.

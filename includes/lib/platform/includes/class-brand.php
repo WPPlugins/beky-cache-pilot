@@ -232,13 +232,24 @@ class Brand {
 	/**
 	 * Prepend brand rules to a resolved system prompt payload field.
 	 *
+	 * rules_block() only carries the hard rules (avoid/favour words, palette) and
+	 * points at "the saved brand voice" without including it. Callers whose user
+	 * prompt does NOT already contain block() — e.g. the editor's Generate/Rewrite,
+	 * which send just the author's text — pass $with_context so the saved voice,
+	 * audience, niche, pain points and tone actually reach the model. The pipeline
+	 * puts block() in its user prompts already, so it leaves this off (no duplicate).
+	 *
 	 * @param array<string, mixed> $payload
+	 * @param bool                 $with_context Also include the full BRAND CONTEXT block.
 	 * @return array<string, mixed>
 	 */
-	public static function prepend_system_rules( array $payload, string $slug = 'ai-blog' ): array {
+	public static function prepend_system_rules( array $payload, string $slug = 'ai-blog', bool $with_context = false ): array {
 		$rules = self::rules_block( $slug );
 		if ( '' === $rules ) {
 			return $payload;
+		}
+		if ( $with_context ) {
+			$rules .= self::block( $slug );
 		}
 		$existing = trim( (string) ( $payload['system_prompt'] ?? '' ) );
 		$payload['system_prompt'] = $existing ? $rules . $existing : trim( $rules );
@@ -281,7 +292,7 @@ class Brand {
 	}
 
 	private static function has_any( array $brand ): bool {
-		foreach ( [ 'name', 'tagline', 'audience', 'voice', 'cta', 'logo_url' ] as $k ) {
+		foreach ( [ 'name', 'tagline', 'audience', 'voice', 'niche', 'pain_point', 'cta', 'logo_url' ] as $k ) {
 			if ( ! empty( $brand[ $k ] ) ) {
 				return true;
 			}

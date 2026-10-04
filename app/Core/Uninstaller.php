@@ -30,6 +30,7 @@ class Uninstaller
     {
         delete_option( 'beky_cachepilot_settings' );
         delete_site_option( 'beky_cachepilot_settings' );
+        delete_option( 'beky_cachepilot_warm_last_run' );
         // Version_Lock record; left behind it would block reinstalling an older build.
         delete_option( 'beky_cachepilot_db_version' );
         delete_site_option( 'beky_cachepilot_db_version' );

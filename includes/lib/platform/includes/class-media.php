@@ -468,9 +468,9 @@ class Media {
 		switch ( $mime ) {
 			case 'image/jpeg':
 			case 'image/jpg':
-				return imagejpeg( $image, $file_path, 90 );
+				return imagejpeg( $image, $file_path, 82 );
 			case 'image/webp':
-				return function_exists( 'imagewebp' ) ? imagewebp( $image, $file_path, 90 ) : false;
+				return function_exists( 'imagewebp' ) ? imagewebp( $image, $file_path, 80 ) : false;
 			case 'image/gif':
 				return imagegif( $image, $file_path );
 			case 'image/png':

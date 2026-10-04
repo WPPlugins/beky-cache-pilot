@@ -19,6 +19,9 @@ final class CacheWarmer
     /** Option holding the cross-process lock: "<expires_at>|<token>". */
     public const LOCK_OPTION = 'beky_cachepilot_warm_lock';
 
+    /** Option holding the unix time the last warm run finished. */
+    public const LAST_RUN_OPTION = 'beky_cachepilot_warm_last_run';
+
     /** A crashed run releases the lock after this many seconds. */
     private const LOCK_TTL = 600;
 
@@ -52,7 +55,7 @@ final class CacheWarmer
         if ( ! $this->acquireLock() ) {
             DebugLog::write( 'Cache warm skipped: another warm run holds the lock.' );
 
-            return self::emptyResult();
+            return self::emptyResult() + [ 'locked' => true ];
         }
 
         try {
@@ -60,8 +63,18 @@ final class CacheWarmer
 
             return $this->warmUrls( $this->collectUrls( $limit ) );
         } finally {
+            update_option( self::LAST_RUN_OPTION, time(), false );
             $this->releaseLock();
         }
+    }
+
+    /**
+     * True when a warm run finished within the last $seconds. Two cron workers that pick up the
+     * same queued event would otherwise run back to back.
+     */
+    public static function finishedRecently( int $seconds = 30 ): bool
+    {
+        return ( time() - (int) get_option( self::LAST_RUN_OPTION, 0 ) ) < $seconds;
     }
 
     /**
@@ -71,14 +84,22 @@ final class CacheWarmer
     public static function isWarmerRequest(): bool
     {
         $header = 'HTTP_' . strtoupper( str_replace( '-', '_', self::REQUEST_HEADER ) );
-        if ( ! empty( $_SERVER[ $header ] ) ) {
-            return true;
+        if ( empty( $_SERVER[ $header ] ) ) {
+            return false;
         }
 
         // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Compared only.
-        $agent = isset( $_SERVER['HTTP_USER_AGENT'] ) ? (string) wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) : '';
+        $sent = (string) wp_unslash( $_SERVER[ $header ] );
 
-        return 0 === strpos( $agent, 'Beky-CachePilot-Cache-Warmer' );
+        return hash_equals( self::requestToken(), $sent );
+    }
+
+    /**
+     * Secret value only this site can produce, so a visitor cannot fake a warmer request.
+     */
+    private static function requestToken(): string
+    {
+        return hash_hmac( 'sha256', 'beky-cachepilot-warm', wp_salt( 'auth' ) );
     }
 
     /**
@@ -166,7 +187,7 @@ final class CacheWarmer
                 'sslverify' => apply_filters( 'beky_cachepilot_cache_warm_sslverify', true, $url ),
                 'headers' => [
                     'User-Agent' => self::USER_AGENT,
-                    self::REQUEST_HEADER => '1',
+                    self::REQUEST_HEADER => self::requestToken(),
                     'Cache-Control' => 'no-cache',
                     'Accept' => 'text/html',
                 ],

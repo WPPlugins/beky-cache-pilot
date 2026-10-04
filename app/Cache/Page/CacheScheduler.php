@@ -91,8 +91,17 @@ final class CacheScheduler
             return;
         }
 
+        if ( CacheWarmer::finishedRecently() ) {
+            return;
+        }
+
         $limit = (int) apply_filters( 'beky_cachepilot_cache_warm_scheduled_limit', 25 );
-        $this->warmer->warmAll( max( 1, $limit ) );
+        $result = $this->warmer->warmAll( max( 1, $limit ) );
+
+        // Another run held the lock: try again later rather than dropping the request.
+        if ( ! empty( $result['locked'] ) ) {
+            self::queueFullWarm();
+        }
     }
 
     /**
@@ -122,7 +131,14 @@ final class CacheScheduler
             wp_clear_scheduled_hook( self::HOOK_WARM_QUEUED );
         }
 
-        return true === wp_schedule_single_event( $runAt, self::HOOK_WARM_QUEUED, [], true );
+        $scheduled = true === wp_schedule_single_event( $runAt, self::HOOK_WARM_QUEUED, [], true );
+
+        // Moving a pending run up failed: put the old one back instead of losing the warm.
+        if ( ! $scheduled && false !== $next ) {
+            wp_schedule_single_event( $next, self::HOOK_WARM_QUEUED, [], true );
+        }
+
+        return $scheduled;
     }
 
     /**

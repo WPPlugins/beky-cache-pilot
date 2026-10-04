@@ -66,13 +66,37 @@ class Settings {
 
 	private function merge( array $base, array $override ): array {
 		foreach ( $override as $key => $value ) {
-			if ( is_array( $value ) && isset( $base[ $key ] ) && is_array( $base[ $key ] ) ) {
+			if ( is_array( $value ) && isset( $base[ $key ] ) && is_array( $base[ $key ] ) && ! $this->replaces_list( $base[ $key ], $value ) ) {
 				$base[ $key ] = $this->merge( $base[ $key ], $value );
 			} else {
 				$base[ $key ] = $value;
 			}
 		}
 		return $base;
+	}
+
+	/**
+	 * Whether $override should REPLACE $base instead of being merged into it.
+	 *
+	 * Lists (tone presets, favour/avoid words, posting days…) are replaced as a
+	 * whole: merging them by index meant a shorter list could never remove the
+	 * tail of the saved one, and `[]` could never clear it. An empty override
+	 * only replaces a list (or empty) base, so a stray empty object can never
+	 * wipe a keyed section of settings.
+	 *
+	 * @param array<int|string, mixed> $base
+	 * @param array<int|string, mixed> $override
+	 */
+	private function replaces_list( array $base, array $override ): bool {
+		if ( [] === $override ) {
+			return $this->is_list( $base );
+		}
+		return $this->is_list( $override );
+	}
+
+	/** PHP 7.4-safe `array_is_list()`. */
+	private function is_list( array $value ): bool {
+		return [] === $value || array_keys( $value ) === range( 0, count( $value ) - 1 );
 	}
 
 	private function sanitize( array $data ): array {

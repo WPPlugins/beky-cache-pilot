@@ -450,6 +450,11 @@
 .oab-form-foot           { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
 .oab-form-foot--split    { justify-content: space-between; }
 
+/* Unsaved-changes cue beside a form's Save button (added by assets/js/admin.js). */
+.oab-unsaved             { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #9a3412; }
+.oab-unsaved::before     { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #f59e0b; }
+.oab-btn.is-dirty        { box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25); }
+
 /* ─── Inputs ─────────────────────────────────────────── */
 .oab-field { display: flex; flex-direction: column; gap: 6px; }
 .oab-field span {

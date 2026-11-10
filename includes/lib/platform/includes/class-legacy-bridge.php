@@ -138,6 +138,19 @@ final class Legacy_Bridge {
 		delete_transient( $prefix . 'platform_just_activated' );
 	}
 
+	/**
+	 * Redirect a bookmarked pre-rebrand `page=orthoplex*` URL to its `beky*` page.
+	 *
+	 * Hooked on `admin_page_access_denied`, which core fires from wp-admin/menu.php
+	 * only when the requested page is not accessible (e.g. an unregistered slug),
+	 * right before it would show "Sorry, you are not allowed to access this page."
+	 *
+	 * The `orthoplex-` prefix is shared with other, non-Beky plugins (for example
+	 * Orthoplex Agent's `orthoplex-agent` page under Tools), so this must never
+	 * touch a page some plugin has registered. It redirects only when:
+	 *  - the requested slug is NOT a registered admin page, and
+	 *  - the `beky*` equivalent IS a registered admin page.
+	 */
 	public static function maybe_redirect_legacy_admin_page(): void {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Safe admin GET redirect; read-only routing.
 		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
@@ -150,13 +163,49 @@ final class Legacy_Bridge {
 			return;
 		}
 
-		$new_page     = 'beky' . substr( $page, strlen( $legacy ) );
+		// Another plugin owns this slug (e.g. orthoplex-agent): leave it alone.
+		if ( self::is_registered_admin_page( $page ) ) {
+			return;
+		}
+
+		$new_page = 'beky' . substr( $page, strlen( $legacy ) );
+
+		// Only redirect to a page that exists; otherwise let core deny as usual.
+		if ( ! self::is_registered_admin_page( $new_page ) ) {
+			return;
+		}
+
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$args         = array_map( 'wp_unslash', $_GET );
 		$args['page'] = $new_page;
 
-		wp_safe_redirect( add_query_arg( array_map( 'sanitize_text_field', $args ), admin_url( 'admin.php' ) ), 301 );
+		// 302, not 301: browsers cache 301s indefinitely, so a wrong redirect
+		// would outlive the fix on every admin's machine.
+		wp_safe_redirect( add_query_arg( array_map( 'sanitize_text_field', $args ), admin_url( 'admin.php' ) ), 302 );
 		exit;
+	}
+
+	/**
+	 * Whether `$slug` is a registered top-level or submenu admin page slug.
+	 */
+	private static function is_registered_admin_page( string $slug ): bool {
+		global $menu, $submenu;
+
+		foreach ( (array) $menu as $item ) {
+			if ( isset( $item[2] ) && $slug === $item[2] ) {
+				return true;
+			}
+		}
+
+		foreach ( (array) $submenu as $items ) {
+			foreach ( (array) $items as $item ) {
+				if ( isset( $item[2] ) && $slug === $item[2] ) {
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	/** @return string[] */

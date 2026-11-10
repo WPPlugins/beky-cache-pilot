@@ -43,8 +43,11 @@ class Admin {
 	}
 
 	public function register(): void {
-		// 301-redirect bookmarked pre-rebrand orthoplex admin pages to beky.
-		add_action( 'admin_init', [ $this, 'legacy_slug_redirect' ], 1 );
+		// Redirect bookmarked pre-rebrand orthoplex* admin pages to beky*.
+		// Runs only when core is about to deny the page (unregistered slug),
+		// never on admin_init, so it can't hijack other plugins' registered
+		// orthoplex-* pages such as Orthoplex Agent's tools.php?page=orthoplex-agent.
+		add_action( 'admin_page_access_denied', [ $this, 'legacy_slug_redirect' ] );
 		add_action( 'admin_menu', [ $this, 'register_menu' ], 9 );
 		// Run after every other plugin's admin_menu (default priority 10),
 		// so any feature plugin that registered a submenu we missed still
@@ -318,9 +321,10 @@ class Admin {
 					'activating'          => __( 'Activating…', 'beky-cache-pilot' ),
 					'releasing'           => __( 'Releasing…', 'beky-cache-pilot' ),
 					'confirmRelease'      => __( 'Release this site? It will lose access to AI features and updates until reactivated.', 'beky-cache-pilot' ),
+					'confirmDeactivate'   => __( 'Remove the license from this site? It will lose access to AI features and updates until you activate a license key again.', 'beky-cache-pilot' ),
 					'confirmReleaseOther' => __( 'Force-release this seat from the other site? This is audit-logged.', 'beky-cache-pilot' ),
 					'confirmReleaseLicense' => __( 'Release this LICENSE entirely? This invalidates the license for every site bound to it. Afterwards this site keeps a read-only usage record that you can remove to enter a new license key.', 'beky-cache-pilot' ),
-					'releasingLicense'      => __( 'Releasing…', 'beky-cache-pilot' ),
+					'releasingLicense'      => __( 'Removing…', 'beky-cache-pilot' ),
 					'confirmRemoveLicense'  => __( 'Remove this released license record? This clears the local entry so you can enter a new license key.', 'beky-cache-pilot' ),
 					'removing'              => __( 'Removing…', 'beky-cache-pilot' ),
 				],

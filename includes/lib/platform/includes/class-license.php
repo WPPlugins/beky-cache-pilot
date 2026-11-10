@@ -275,6 +275,12 @@ class License {
 			return [ 'ok' => true, 'data' => [ 'released' => true ] ];
 		}
 		$resp = $this->api->post( 'license/release', [], $token );
+		if ( empty( $resp['ok'] ) && 'license_released' === ( $resp['error']['code'] ?? '' ) ) {
+			// Already released on the server (e.g. by a super admin), so there
+			// is nothing left to invalidate — just reflect it locally.
+			$this->sync_server_release( $resp );
+			return [ 'ok' => true, 'data' => [ 'released' => true ] ];
+		}
 		if ( ! empty( $resp['ok'] ) ) {
 			// The server has moved the license to `released`. Drop the
 			// credentials but keep a read-only record (plan + credits used)
@@ -300,16 +306,17 @@ class License {
 	 * record (plan + credits used) for the admin to review. The raw key
 	 * and site_token are deleted; only the usage snapshot survives.
 	 *
-	 * @param array $prev The license state captured before release.
+	 * @param array  $prev    The license state captured before release.
+	 * @param string $message Note stored with the record; defaults to the site-admin wording.
 	 */
-	private function mark_released( array $prev ): void {
+	private function mark_released( array $prev, string $message = '' ): void {
 		Multisite::delete_option( $this->opt_key );
 		Multisite::delete_option( $this->opt_token );
 		Multisite::update_option( $this->opt_state, [
 			'status'       => 'released',
 			'plan'         => (string) ( $prev['plan'] ?? '' ),
 			'credits'      => is_array( $prev['credits'] ?? null ) ? $prev['credits'] : [],
-			'last_message' => __( 'License released by site administrator.', 'beky-cache-pilot' ),
+			'last_message' => '' !== $message ? $message : __( 'License released by site administrator.', 'beky-cache-pilot' ),
 		] );
 	}
 
@@ -333,9 +340,9 @@ class License {
 		$resp = $this->api->post( 'license/validate', [], $token );
 		if ( $resp['ok'] ) {
 			$this->absorb_data( $resp['data'] );
-		} elseif ( $this->maybe_release_deleted( $resp ) ) {
-			// License row was removed on the server (admin deletion); the
-			// credentials have just been released locally. Nothing else to do.
+		} elseif ( $this->sync_server_rejection( $resp ) ) {
+			// License row was removed or released on the server (admin action);
+			// the credentials have just been dropped locally. Nothing else to do.
 			return $resp;
 		} elseif ( 'token_expired' === ( $resp['error']['code'] ?? '' ) ) {
 			$this->set_state( [ 'status' => 'expired' ] );
@@ -359,9 +366,46 @@ class License {
 			}
 			$this->absorb_data( $resp['data'] );
 		} else {
-			$this->maybe_release_deleted( $resp );
+			$this->sync_server_rejection( $resp );
 		}
 		return $resp;
+	}
+
+	/**
+	 * Reconcile local state with a server rejection of this license's token.
+	 *
+	 * Used by heartbeat() and validate() so an admin action on the server
+	 * (deleting or releasing the license) reaches this site on its next check
+	 * rather than leaving the card showing "Active". A release is also picked up
+	 * from any other token-authed call via Credits_Sync::on_api_error().
+	 *
+	 * @param array $resp Api_Client result for a token-authed call.
+	 * @return bool True if the local license record was changed to match the server.
+	 */
+	private function sync_server_rejection( array $resp ): bool {
+		return $this->maybe_release_deleted( $resp ) || $this->sync_server_release( $resp );
+	}
+
+	/**
+	 * A super admin released the license on the server (status `released`, every
+	 * bound site deleted), so pluginGuard now answers 402 `license_released` to
+	 * this site's token. Drop the credentials and keep the read-only usage
+	 * record, exactly as a self-service release does, so the admin sees the
+	 * state and can remove it to enter a new key.
+	 *
+	 * @param array $resp Api_Client result for a token-authed call.
+	 * @return bool True when the server reported the license as released.
+	 */
+	public function sync_server_release( array $resp ): bool {
+		if ( ! empty( $resp['ok'] ) || 'license_released' !== ( $resp['error']['code'] ?? '' ) ) {
+			return false;
+		}
+		$state = $this->state();
+		if ( 'released' !== $state['status'] ) {
+			$this->mark_released( $state, __( 'This license was released by Orthoplex.', 'beky-cache-pilot' ) );
+			$this->logger->warn( 'license released on server: local record marked released', [ 'slug' => $this->slug ] );
+		}
+		return true;
 	}
 
 	/**

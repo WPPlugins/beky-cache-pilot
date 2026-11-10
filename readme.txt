@@ -4,7 +4,7 @@ Tags: performance, optimization, cache, preload, compatibility
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.6
+Stable tag: 1.0.7
 License: GPLv2+
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -167,6 +167,10 @@ Elementor, Divi, Bricks, Beaver Builder, WP Bakery (Visual Composer), and SiteOr
 
 == Changelog ==
 
+= 1.0.7 =
+* Fixed: Other plugins' admin pages whose address starts with "orthoplex-" (for example Tools → Orthoplex Agent) were redirected to a Beky page that does not exist and showed "Sorry, you are not allowed to access this page." Old Orthoplex bookmarks are now redirected only when a matching Beky page exists, and registered pages are never redirected.
+* Updated the bundled Beky Platform library.
+
 = 1.0.6 =
 * Fixed: Requests made by the cache warmer are now recognised with a secret, site-specific token, so a visitor can no longer fake a warmer request to stop the cache from being purged.
 * Fixed: A background warm that finds another warm already running is retried later instead of being dropped.
@@ -213,6 +217,9 @@ Elementor, Divi, Bricks, Beaver Builder, WP Bakery (Visual Composer), and SiteOr
 * Initial release: full page cache, asset optimization, conditional asset unloading, LCP/FCP optimization, performance audit, and builder compatibility layer.
 
 == Upgrade Notice ==
+
+= 1.0.7 =
+Fixes "Sorry, you are not allowed to access this page" on other plugins' admin pages whose address starts with "orthoplex-". Recommended for all sites.
 
 = 1.0.6 =
 Hardens the cache warming fix from 1.0.5: warmer requests can no longer be faked, and queued warms are no longer dropped or doubled. Recommended for all sites.

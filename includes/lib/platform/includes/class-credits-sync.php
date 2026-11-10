@@ -17,6 +17,26 @@ class Credits_Sync {
 
 	public static function register(): void {
 		add_action( 'beky_platform_api_success', [ __CLASS__, 'on_api_success' ], 10, 3 );
+		add_action( 'beky_platform_api_error', [ __CLASS__, 'on_api_error' ], 10, 3 );
+	}
+
+	/**
+	 * A token-authed call failed: if the server says this license was released,
+	 * mirror that locally so the plugin stops treating it as active.
+	 *
+	 * @param string               $path  API path.
+	 * @param array<string, mixed> $resp  Api_Client error payload.
+	 * @param string|null          $token Bearer site token, if any.
+	 */
+	public static function on_api_error( string $path, array $resp, ?string $token ): void {
+		unset( $path );
+		if ( ! $token ) {
+			return;
+		}
+		$license = self::license_for_token( $token );
+		if ( $license ) {
+			$license->sync_server_release( $resp );
+		}
 	}
 
 	/**

@@ -88,7 +88,8 @@ if ( $has_stats ) {
 				number_format_i18n( (int) $summary['remaining'] ),
 				number_format_i18n( (int) $summary['total'] )
 			),
-			'meter' => max( 4, (int) $summary['percent_used'] ),
+			// Share of credits used, so a full allowance renders an empty bar.
+			'meter' => max( 0, min( 100, (int) $summary['percent_used'] ) ),
 		];
 	}
 	if ( $state['renewal_at'] ) {
@@ -209,10 +210,14 @@ $center_tiles = array_slice( $plan_tiles, 2, 2 );
 						<?php esc_html_e( 'Open', 'beky-cache-pilot' ); ?>
 					</a>
 				<?php endif; ?>
-				<?php /* Licenses issued by Orthoplex can only be released by Orthoplex. */ ?>
-				<?php if ( $is_admin && $license->can_self_release() ) : ?>
-					<button type="button" class="oab-btn oab-btn-danger" data-license-release="<?php echo esc_attr( $slug ); ?>">
-						<?php esc_html_e( 'Release', 'beky-cache-pilot' ); ?>
+				<?php if ( $is_admin ) : ?>
+					<?php
+					// Licenses issued by Orthoplex can only be released by Orthoplex, so for those
+					// the button just unbinds this site (frees the seat); the license itself stays valid.
+					$remove_attr = $license->can_self_release() ? 'data-license-release' : 'data-license-deactivate';
+					?>
+					<button type="button" class="oab-btn oab-btn-danger" <?php echo esc_attr( $remove_attr ); ?>="<?php echo esc_attr( $slug ); ?>">
+						<?php esc_html_e( 'Remove License', 'beky-cache-pilot' ); ?>
 					</button>
 				<?php endif; ?>
 			<?php elseif ( $is_released ) : ?>

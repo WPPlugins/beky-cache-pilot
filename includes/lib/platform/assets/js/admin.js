@@ -166,16 +166,28 @@
 		Object.defineProperty( cursor, parts[ 0 ], { value, enumerable: true, writable: true, configurable: true } );
 	}
 
+	function readOwnPropertyValue( obj, key ) {
+		if ( ! Object.prototype.hasOwnProperty.call( obj, key ) ) {
+			return undefined;
+		}
+		const desc = Object.getOwnPropertyDescriptor( obj, key );
+		return desc && 'value' in desc ? desc.value : undefined;
+	}
+
 	// Read-only mirror of setNestedValue: own properties only, same unsafe-key guard.
 	function getNestedValue( obj, dottedKey ) {
 		const parts = dottedKey.split( '.' );
 		if ( parts.some( ( p ) => UNSAFE_KEYS.has( p ) ) ) return undefined;
 		let cursor = obj;
 		for ( const key of parts ) {
-			if ( ! cursor || typeof cursor !== 'object' || ! Object.prototype.hasOwnProperty.call( cursor, key ) ) {
+			if ( ! cursor || typeof cursor !== 'object' ) {
 				return undefined;
 			}
-			cursor = cursor[ key ];
+			const next = readOwnPropertyValue( cursor, key );
+			if ( next === undefined ) {
+				return undefined;
+			}
+			cursor = next;
 		}
 		return cursor;
 	}
@@ -395,19 +407,21 @@
 
 	ROOT.querySelectorAll( '[data-license-deactivate]' ).forEach( ( btn ) => {
 		btn.addEventListener( 'click', async () => {
-			if ( ! window.confirm( cfg.i18n.confirmRelease ) ) {
+			if ( ! window.confirm( cfg.i18n.confirmDeactivate || cfg.i18n.confirmRelease ) ) {
 				return;
 			}
 			const slug = btn.getAttribute( 'data-license-deactivate' );
+			const originalText = btn.textContent;
 			btn.disabled = true;
-			btn.textContent = cfg.i18n.releasing;
+			btn.textContent = cfg.i18n.removing || cfg.i18n.releasing;
 			const resp = await api( 'plugins/' + slug + '/license/deactivate', { method: 'POST' } );
 			if ( resp.ok ) {
-				toast( 'Released.', 'success' );
+				toast( 'License removed.', 'success' );
 				setTimeout( () => window.location.reload(), 600 );
 			} else {
-				toast( ( resp.error && resp.error.message ) || 'Could not release', 'error' );
+				toast( ( resp.error && resp.error.message ) || 'Could not remove license', 'error' );
 				btn.disabled = false;
+				btn.textContent = originalText;
 			}
 		} );
 	} );

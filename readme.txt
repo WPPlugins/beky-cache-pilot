@@ -4,7 +4,7 @@ Tags: performance, optimization, cache, preload, compatibility
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.1
+Stable tag: 1.2.2
 License: GPLv2+
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -166,6 +166,9 @@ Elementor, Divi, Bricks, Beaver Builder, WP Bakery (Visual Composer), and SiteOr
 6. Compatibility — builder detection and active adapters.
 
 == Changelog ==
+
+= 1.2.2 =
+* Fixed: With "Serve cache to logged-in users" on, a page first opened by a logged-in user could be cached with content only logged-in users may see (members-only sections, page-builder visibility rules, "Logged in as", edit links) and shown to visitors; only the admin bar was removed. Pages rendered for a logged-in user are no longer stored; logged-in users still get pages cached from visitors' views, with their admin bar added. Pages already stored this way are cleared when the plugin updates.
 
 = 1.2.1 =
 * Fixed: Sitemap preload also queued the images and files listed in a sitemap (SEOPress, Yoast and others list page images inside it) as pages to warm. It now takes only pages, and also looks for SEOPress's /sitemaps.xml.

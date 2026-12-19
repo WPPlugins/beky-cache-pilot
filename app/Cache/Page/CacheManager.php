@@ -598,6 +598,14 @@ class CacheManager
             return false;
         }
 
+        // A page rendered for a logged-in user is never stored, even when logged-in users
+        // may be served cached pages: it can hold content only they may see (members-only
+        // blocks, "Logged in as", edit links, builder conditions), which stripping the admin
+        // bar does not remove. Logged-in users get pages stored from visitors' views.
+        if ( is_user_logged_in() ) {
+            return false;
+        }
+
         return $this->writer->isStorageReady();
     }
 

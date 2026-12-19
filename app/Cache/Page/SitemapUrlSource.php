@@ -141,6 +141,7 @@ final class SitemapUrlSource
                 $custom,
                 home_url( '/wp-sitemap.xml' ),
                 home_url( '/sitemap_index.xml' ),
+                home_url( '/sitemaps.xml' ),
                 home_url( '/sitemap.xml' ),
             ]
         );
@@ -195,13 +196,19 @@ final class SitemapUrlSource
         $out = [ 'sitemaps' => [], 'urls' => [] ];
         $isIndex = (bool) preg_match( '/<(?:[a-z0-9]+:)?sitemapindex[\s>]/i', $xml );
 
-        if ( ! preg_match_all( '#<(?:[a-z0-9]+:)?loc>\s*(?:<!\[CDATA\[)?\s*(.*?)\s*(?:\]\]>)?\s*</(?:[a-z0-9]+:)?loc>#is', $xml, $matches ) ) {
+        // A page's own <loc> (optionally namespaced, e.g. <sm:loc>), never the <image:loc> or
+        // <video:loc> of media listed with it (SEOPress, Yoast and others add those).
+        if ( ! preg_match_all( '#<(?!image:|video:|news:|xhtml:)(?:[a-z0-9]+:)?loc>\s*(?:<!\[CDATA\[)?\s*(.*?)\s*(?:\]\]>)?\s*</(?:[a-z0-9]+:)?loc>#is', $xml, $matches ) ) {
             return $out;
         }
 
         foreach ( $matches[1] as $loc ) {
             $loc = trim( html_entity_decode( (string) $loc, ENT_QUOTES | ENT_XML1, 'UTF-8' ) );
             if ( ! preg_match( '#^https?://#i', $loc ) ) {
+                continue;
+            }
+            // Files are not pages: nothing to cache or warm.
+            if ( ! $isIndex && preg_match( '~\.(?:jpe?g|png|gif|webp|avif|svg|ico|bmp|tiff?|pdf|docx?|xlsx?|pptx?|zip|mp[34]|m4a|webm|mov|ogg|wav|woff2?|ttf|css|js)(?:[?#].*)?$~i', $loc ) ) {
                 continue;
             }
             $out[ $isIndex ? 'sitemaps' : 'urls' ][] = $loc;

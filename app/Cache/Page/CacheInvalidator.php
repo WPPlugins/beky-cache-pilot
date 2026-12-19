@@ -180,7 +180,7 @@ class CacheInvalidator
             ? (bool) $newValue['font_display_swap_enabled']
             : true;
 
-        if ( $oldEnabled === $newEnabled && ! $this->elementorBgVideoClsSettingsChanged( $oldValue, $newValue ) && ! $this->keysChanged( $oldValue, $newValue, [ 'cdn_enabled', 'cdn_url', 'cdn_include_dirs', 'cdn_exclude' ] ) ) {
+        if ( $oldEnabled === $newEnabled && ! $this->elementorBgVideoClsSettingsChanged( $oldValue, $newValue ) && ! $this->keysChanged( $oldValue, $newValue, [ 'cdn_enabled', 'cdn_url', 'cdn_include_dirs', 'cdn_exclude', 'instant_navigation' ] ) ) {
             return;
         }
 

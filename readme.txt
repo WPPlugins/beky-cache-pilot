@@ -4,7 +4,7 @@ Tags: performance, optimization, cache, preload, compatibility
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv2+
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -166,6 +166,11 @@ Elementor, Divi, Bricks, Beaver Builder, WP Bakery (Visual Composer), and SiteOr
 6. Compatibility — builder detection and active adapters.
 
 == Changelog ==
+
+= 1.2.1 =
+* Fixed: Sitemap preload also queued the images and files listed in a sitemap (SEOPress, Yoast and others list page images inside it) as pages to warm. It now takes only pages, and also looks for SEOPress's /sitemaps.xml.
+* Fixed: Changing Instant navigation did not clear cached pages, so they kept the previous setting until they expired.
+* Fixed: "Mirror external assets" also copied other sites' scripts (for example a JotForm, payment or analytics embed). A copy goes stale when the provider updates it, and one without a file extension was stored as .bin and sent as application/octet-stream, which browsers can refuse to run. Other sites' scripts now always load from their provider; stylesheets, fonts and images are still copied, and files without an extension are typed from their content (or left alone).
 
 = 1.2.0 =
 * New: Serve cached pages before WordPress loads. A small advanced-cache.php drop-in (with WP_CACHE added to wp-config.php) answers cached pages in a few milliseconds instead of loading WordPress, every plugin and the theme first. It stays off on hosts with their own page cache (WP Engine, Kinsta, Pantheon, Flywheel, WordPress.com), never replaces another plugin's drop-in, and is removed when turned off or when the plugin is deactivated.

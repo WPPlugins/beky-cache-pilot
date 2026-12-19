@@ -46,9 +46,17 @@ final class AssetMirror
 
         $hash = AssetUrlNormalizer::cacheKey( $normalized . $this->localFingerprint( $normalized ) );
         $type = $this->detectType( $normalized );
-        $ext  = $this->detectExtension( $normalized, $type );
+        $isSameOrigin = AssetUrlNormalizer::isSameOrigin( $normalized );
 
-        if ( $this->writer->fileExists( $hash, $type, $ext ) ) {
+        // Other sites' scripts (forms, payments, analytics, embeds) load from their own
+        // servers: a local copy goes stale, and some refuse to work from another origin.
+        if ( 'js' === $type && ! $isSameOrigin ) {
+            return null;
+        }
+
+        $ext = '' === $type ? '' : $this->detectExtension( $normalized, $type );
+
+        if ( '' !== $type && $this->writer->fileExists( $hash, $type, $ext ) ) {
             $result = [
                 'public_url' => $this->writer->getPublicUrl( $hash, $type, $ext ),
                 'type'       => $type,
@@ -66,7 +74,7 @@ final class AssetMirror
             return null;
         }
 
-        $maxBytes = $this->maxBytesForType( $type );
+        $maxBytes = $this->maxBytesForType( '' === $type ? 'images' : $type );
         if ( strlen( $bytes ) > $maxBytes ) {
             DebugLog::write( 'Static asset mirror skipped (too large): ' . $normalized );
             return null;
@@ -82,6 +90,27 @@ final class AssetMirror
         if ( ! $this->isAllowedMime( $mime ) ) {
             DebugLog::write( 'Static asset mirror skipped (mime): ' . $normalized . ' mime=' . $mime );
             return null;
+        }
+
+        // No file extension in the address: type it from its content, or leave it alone.
+        if ( '' === $type ) {
+            $type = self::typeFromMime( $mime );
+            $ext = self::extensionFromMime( $mime );
+            if ( '' === $type || '' === $ext || ( 'js' === $type && ! $isSameOrigin ) ) {
+                DebugLog::write( 'Static asset mirror skipped (unknown type): ' . $normalized . ' mime=' . $mime );
+                return null;
+            }
+            if ( $this->writer->fileExists( $hash, $type, $ext ) ) {
+                $result = [
+                    'public_url' => $this->writer->getPublicUrl( $hash, $type, $ext ),
+                    'type'       => $type,
+                    'extension'  => $ext,
+                    'hash'       => $hash,
+                ];
+                $this->resolved[ $normalized ] = $result;
+
+                return $result;
+            }
         }
 
         $meta = [
@@ -330,7 +359,63 @@ final class AssetMirror
             return 'videos';
         }
 
-        return 'images';
+        // Unknown from the address alone: decided from the downloaded content.
+        return '';
+    }
+
+    /**
+     * Copy folder for a content type, or '' when it is not one this cache keeps.
+     */
+    public static function typeFromMime( string $mime ): string
+    {
+        $mime = strtolower( trim( explode( ';', $mime )[0] ) );
+        if ( 'text/css' === $mime ) {
+            return 'css';
+        }
+        if ( in_array( $mime, [ 'text/javascript', 'application/javascript', 'application/x-javascript' ], true ) ) {
+            return 'js';
+        }
+        if ( 0 === strpos( $mime, 'image/' ) ) {
+            return 'images';
+        }
+        if ( 0 === strpos( $mime, 'font/' ) || in_array( $mime, [ 'application/font-woff', 'application/font-woff2', 'application/x-font-woff', 'application/vnd.ms-fontobject' ], true ) ) {
+            return 'fonts';
+        }
+
+        return '';
+    }
+
+    /**
+     * File extension a server will send with the right Content-Type, or ''.
+     */
+    public static function extensionFromMime( string $mime ): string
+    {
+        $map = [
+            'text/css' => 'css',
+            'text/javascript' => 'js',
+            'application/javascript' => 'js',
+            'application/x-javascript' => 'js',
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/gif' => 'gif',
+            'image/webp' => 'webp',
+            'image/avif' => 'avif',
+            'image/svg+xml' => 'svg',
+            'image/x-icon' => 'ico',
+            'image/vnd.microsoft.icon' => 'ico',
+            'font/woff2' => 'woff2',
+            'font/woff' => 'woff',
+            'application/font-woff' => 'woff',
+            'application/font-woff2' => 'woff2',
+            'application/x-font-woff' => 'woff',
+            'font/ttf' => 'ttf',
+            'font/sfnt' => 'ttf',
+            'font/otf' => 'otf',
+            'application/vnd.ms-fontobject' => 'eot',
+        ];
+        $mime = strtolower( trim( explode( ';', $mime )[0] ) );
+
+        return $map[ $mime ] ?? '';
     }
 
     private function detectExtension( string $url, string $type ): string

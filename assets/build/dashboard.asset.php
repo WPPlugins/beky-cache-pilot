@@ -8,5 +8,5 @@ return array(
 		'wp-element',
 		'wp-i18n'
 	),
-	'version' => '7d69e390e7e819558754'
+	'version' => '50f8226cc117f9a65b41'
 );

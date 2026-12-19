@@ -332,8 +332,14 @@ final class NginxCacheProvider implements ExternalCacheProviderInterface
             }
 
             $code = (int) wp_remote_retrieve_response_code( $response );
-            // 404 = nothing was cached for that URL, which is fine.
-            if ( ( $code >= 200 && $code < 300 ) || 404 === $code ) {
+            $body = (string) wp_remote_retrieve_body( $response );
+            if ( self::looksLikeSitePage( $body ) ) {
+                // No purge handler answered: the request fell through to WordPress.
+                $errors[] = __( 'The server has no purge handler (the request reached WordPress). Install ngx_cache_purge or use another method; on cPanel, leave this off: the cPanel NGINX cache is cleared automatically.', 'beky-cache-pilot' );
+                break;
+            }
+            // 404/412 from the purge module = nothing was cached for that URL, which is fine.
+            if ( ( $code >= 200 && $code < 300 ) || 404 === $code || 412 === $code ) {
                 ++$sent;
             } else {
                 /* translators: 1: HTTP status code, 2: URL */
@@ -352,6 +358,19 @@ final class NginxCacheProvider implements ExternalCacheProviderInterface
             /* translators: %d: number of purge requests */
             sprintf( __( 'Sent %d purge requests.', 'beky-cache-pilot' ), $sent )
         );
+    }
+
+    /**
+     * A purge module answers with a short status page; a full WordPress page means the
+     * purge URL was simply served by the site.
+     */
+    private static function looksLikeSitePage( string $body ): bool
+    {
+        if ( strlen( $body ) < 2048 ) {
+            return false;
+        }
+
+        return false !== stripos( $body, '/wp-content/' ) || false !== stripos( $body, '/wp-includes/' ) || false !== stripos( $body, 'wp-json' );
     }
 
     private function purgePathUrl( string $url ): string

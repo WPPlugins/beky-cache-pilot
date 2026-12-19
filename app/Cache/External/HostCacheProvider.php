@@ -68,6 +68,9 @@ final class HostCacheProvider implements ExternalCacheProviderInterface
         if ( has_action( 'rt_nginx_helper_purge_all' ) || defined( 'NGINX_HELPER_BASENAME' ) ) {
             $hosts[] = 'Nginx Helper';
         }
+        if ( $this->cpanelNginxAvailable() ) {
+            $hosts[] = 'cPanel NGINX';
+        }
 
         return (array) apply_filters( 'beky_cachepilot_detected_host_caches', $hosts );
     }
@@ -148,6 +151,10 @@ final class HostCacheProvider implements ExternalCacheProviderInterface
             return true;
         } );
 
+        $this->attempt( 'cPanel NGINX', $done, $errors, function (): bool {
+            return $this->clearCpanelNginxCache();
+        } );
+
         if ( $this->settings->isOpcacheResetEnabled() ) {
             $this->attempt( 'PHP OPcache', $done, $errors, static function (): bool {
                 if ( ! function_exists( 'opcache_reset' ) ) {
@@ -198,6 +205,11 @@ final class HostCacheProvider implements ExternalCacheProviderInterface
             return true;
         } );
 
+        // cPanel can only clear the account's whole NGINX cache; it refills within minutes.
+        $this->attempt( 'cPanel NGINX', $done, $errors, function (): bool {
+            return $this->clearCpanelNginxCache();
+        } );
+
         $this->attempt( 'Pantheon', $done, $errors, static function () use ( $urls ): bool {
             if ( ! function_exists( 'pantheon_wp_clear_edge_paths' ) ) {
                 return false;
@@ -225,6 +237,97 @@ final class HostCacheProvider implements ExternalCacheProviderInterface
         }
 
         return $this->result( $done, $errors );
+    }
+
+    /** cPanel's API tool, runnable by the account's own user. */
+    private const CPANEL_UAPI = '/usr/local/cpanel/bin/uapi';
+
+    /** Present when cPanel's ea-nginx reverse proxy is installed. */
+    private const CPANEL_NGINX_CACHE_CONFIG = '/etc/nginx/ea-nginx/cache.json';
+
+    private ?bool $cpanelNginx = null;
+
+    private bool $cpanelNginxCleared = false;
+
+    /**
+     * cPanel's NGINX (ea-nginx) caches pages in folders only nginx can open, and has no
+     * purge module, so the one way to clear it from WordPress is cPanel's own API
+     * (UAPI NginxCaching::clear_cache), which the site's own user may run.
+     */
+    public function cpanelNginxAvailable(): bool
+    {
+        if ( null !== $this->cpanelNginx ) {
+            return $this->cpanelNginx;
+        }
+
+        $available = false;
+        if ( (bool) apply_filters( 'beky_cachepilot_cpanel_nginx_enabled', true )
+            && @is_readable( self::CPANEL_NGINX_CACHE_CONFIG ) // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- open_basedir may forbid the check.
+            && @is_executable( self::CPANEL_UAPI ) // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+            && self::canRunProcess() ) {
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local root-owned config file.
+            $config = json_decode( (string) @file_get_contents( self::CPANEL_NGINX_CACHE_CONFIG ), true );
+            $available = ! is_array( $config ) || ! array_key_exists( 'enabled', $config ) || ! empty( $config['enabled'] );
+        }
+
+        $this->cpanelNginx = $available;
+
+        return $available;
+    }
+
+    private static function canRunProcess(): bool
+    {
+        if ( ! function_exists( 'proc_open' ) ) {
+            return false;
+        }
+
+        $disabled = array_map( 'trim', explode( ',', strtolower( (string) ini_get( 'disable_functions' ) ) ) );
+
+        return ! in_array( 'proc_open', $disabled, true );
+    }
+
+    /**
+     * Run `uapi NginxCaching clear_cache` as the site's user. Fixed arguments, no shell.
+     *
+     * @throws \RuntimeException When cPanel reports an error.
+     */
+    private function clearCpanelNginxCache(): bool
+    {
+        if ( ! $this->cpanelNginxAvailable() ) {
+            return false;
+        }
+        if ( $this->cpanelNginxCleared ) {
+            return true;
+        }
+
+        $pipes = [];
+        // phpcs:ignore Generic.PHP.ForbiddenFunctions.Found, WordPress.PHP.DiscouragedPHPFunctions.system_calls_proc_open -- fixed cPanel API command, array form (no shell), no user input.
+        $process = proc_open(
+            [ self::CPANEL_UAPI, '--output=json', 'NginxCaching', 'clear_cache' ],
+            [ 1 => [ 'pipe', 'w' ], 2 => [ 'pipe', 'w' ] ],
+            $pipes
+        );
+        if ( ! is_resource( $process ) ) {
+            throw new \RuntimeException( 'could not run cPanel UAPI' );
+        }
+
+        $stdout = (string) stream_get_contents( $pipes[1] );
+        $stderr = (string) stream_get_contents( $pipes[2] );
+        fclose( $pipes[1] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+        fclose( $pipes[2] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+        $exit = proc_close( $process );
+
+        $decoded = json_decode( $stdout, true );
+        $status = $decoded['result']['status'] ?? null;
+        if ( 0 !== $exit || 1 !== (int) $status ) {
+            $errors = $decoded['result']['errors'] ?? null;
+            $message = is_array( $errors ) && [] !== $errors ? implode( ' ', array_map( 'strval', $errors ) ) : trim( $stderr );
+            throw new \RuntimeException( '' !== $message ? $message : 'cPanel UAPI returned exit code ' . $exit );
+        }
+
+        $this->cpanelNginxCleared = true;
+
+        return true;
     }
 
     /**

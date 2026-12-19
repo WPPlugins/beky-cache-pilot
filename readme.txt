@@ -4,7 +4,7 @@ Tags: performance, optimization, cache, preload, compatibility
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv2+
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -166,6 +166,10 @@ Elementor, Divi, Bricks, Beaver Builder, WP Bakery (Visual Composer), and SiteOr
 6. Compatibility — builder detection and active adapters.
 
 == Changelog ==
+
+= 1.1.1 =
+* New: cPanel NGINX cache support. On cPanel servers that run NGINX in front of Apache (ea-nginx), Cache Pilot now finds the NGINX cache and clears it through cPanel's own API with every purge. No setup needed.
+* Fixed: The "Request /purge/<url>" Nginx method reported success on servers without a purge module, where the request was answered by WordPress itself. It now reports that no purge handler is installed.
 
 = 1.1.0 =
 * New: Server & CDN cache. Every purge now also clears the host's page cache (WP Engine, Kinsta, SiteGround, Cloudways Breeze, Pantheon, Nginx Helper), an Nginx FastCGI or Varnish proxy cache (by deleting cache files or sending purge requests), and Cloudflare (API token; the zone is found from the site's domain). Saving a post purges only that post's URLs.

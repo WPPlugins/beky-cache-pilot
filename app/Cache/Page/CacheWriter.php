@@ -15,6 +15,14 @@ class CacheWriter
         $this->cacheRoot = wp_normalize_path( untrailingslashit( $cacheRoot ) );
     }
 
+    /** Also store a gzip copy of each page for the early-serving drop-in. */
+    private bool $precompress = false;
+
+    public function setPrecompress( bool $precompress ): void
+    {
+        $this->precompress = $precompress && function_exists( 'gzencode' );
+    }
+
     public function getCacheRoot(): string
     {
         return $this->cacheRoot;
@@ -96,10 +104,19 @@ class CacheWriter
 
         // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Atomic cache write temp file.
         $bytes = @file_put_contents( $tmp, $html, LOCK_EX );
-        if ( false === $bytes ) {
+        // A full disk can write part of the page and still return a byte count.
+        if ( strlen( $html ) !== $bytes ) {
             $this->unlinkQuiet( $tmp );
 
             return false;
+        }
+
+        // The compressed copy and header record of the previous version of this page go
+        // first: early serving must never pair the new page with them.
+        foreach ( [ $file . '.gz', $file . '.headers' ] as $sidecar ) {
+            if ( file_exists( $sidecar ) ) {
+                $this->unlinkQuiet( $sidecar );
+            }
         }
 
         if ( ! Filesystem::moveFile( $tmp, $file ) ) {
@@ -108,6 +125,7 @@ class CacheWriter
             return false;
         }
 
+        $this->writeCompressedCopy( $file, $html );
         $this->restrictDirectAccess( $dir );
 
         return true;
@@ -117,21 +135,44 @@ class CacheWriter
     {
         $ok = true;
 
-        if ( null === $isMobile || false === $isMobile ) {
-            $path = $this->filePathForKey( $cacheKey, false );
-            if ( null !== $path && file_exists( $path ) ) {
-                $ok = $this->unlinkQuiet( $path ) && $ok;
+        foreach ( [ false, true ] as $variant ) {
+            if ( null !== $isMobile && $isMobile !== $variant ) {
+                continue;
             }
-        }
-
-        if ( null === $isMobile || true === $isMobile ) {
-            $path = $this->filePathForKey( $cacheKey, true );
-            if ( null !== $path && file_exists( $path ) ) {
-                $ok = $this->unlinkQuiet( $path ) && $ok;
+            $path = $this->filePathForKey( $cacheKey, $variant );
+            if ( null === $path ) {
+                continue;
+            }
+            foreach ( [ $path, $path . '.gz', $path . '.headers' ] as $file ) {
+                if ( file_exists( $file ) ) {
+                    $ok = $this->unlinkQuiet( $file ) && $ok;
+                }
             }
         }
 
         return $ok;
+    }
+
+    /**
+     * Record that cached pages were just purged. A page whose render began before this
+     * moment is not stored: it may predate the change that caused the purge, and a full
+     * purge may have removed asset copies it points to.
+     */
+    public function markPurged(): void
+    {
+        if ( ! is_dir( $this->cacheRoot ) ) {
+            return;
+        }
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+        @file_put_contents( $this->cacheRoot . '/.last-purge', sprintf( '%.6F', microtime( true ) ), LOCK_EX );
+    }
+
+    public function lastPurge(): float
+    {
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+        $raw = @file_get_contents( $this->cacheRoot . '/.last-purge' );
+
+        return is_string( $raw ) ? (float) $raw : 0.0;
     }
 
     public function purgeAll(): bool
@@ -233,6 +274,70 @@ class CacheWriter
         }
 
         return $ok;
+    }
+
+    /**
+     * Response headers to send with a cached page (file.html.headers, JSON). Only
+     * headers in the drop-in's allowlist are ever sent.
+     *
+     * @param array<string, string> $headers
+     */
+    /**
+     * Record the response headers stored with a page, for the early-serving drop-in.
+     *
+     * @param array<int, array{0: string, 1: string}> $headers Replayable [name, value] pairs.
+     * @param bool                                   $setCookies Whether the page set cookies (then WordPress keeps serving it).
+     */
+    public function writeHeaders( string $cacheKey, bool $isMobile, array $headers, bool $setCookies = false, array $outerBuffers = [] ): void
+    {
+        $path = $this->filePathForKey( $cacheKey, $isMobile );
+        if ( null === $path ) {
+            return;
+        }
+
+        $data = [
+            'v' => 2,
+            'cookies' => $setCookies,
+            // Other plugins' output filters wrapped around the page (then WordPress keeps serving it).
+            'outer' => array_values( array_map( 'strval', $outerBuffers ) ),
+            'headers' => array_values( $headers ),
+            // Early serving only sends files of exactly these sizes (never a damaged one).
+            'size' => file_exists( $path ) ? (int) filesize( $path ) : -1,
+            'gz_size' => file_exists( $path . '.gz' ) ? (int) filesize( $path . '.gz' ) : -1,
+        ];
+        $json = (string) wp_json_encode( $data );
+        $file = $path . '.headers';
+        $tmp = $file . '.' . wp_generate_password( 6, false ) . '.writing';
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+        if ( strlen( $json ) !== @file_put_contents( $tmp, $json, LOCK_EX ) || ! Filesystem::moveFile( $tmp, $file ) ) {
+            $this->unlinkQuiet( $tmp );
+        }
+    }
+
+    /**
+     * Write file.html.gz next to file.html (or remove a stale one). The drop-in only
+     * serves a .gz at least as new as its .html.
+     */
+    private function writeCompressedCopy( string $file, string $html ): void
+    {
+        $gz = $file . '.gz';
+        if ( ! $this->precompress ) {
+            if ( file_exists( $gz ) ) {
+                $this->unlinkQuiet( $gz );
+            }
+
+            return;
+        }
+
+        $data = gzencode( $html, 6 );
+        $tmp = $gz . '.' . wp_generate_password( 6, false ) . '.writing';
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+        if ( false === $data || strlen( $data ) !== @file_put_contents( $tmp, $data, LOCK_EX ) || ! Filesystem::moveFile( $tmp, $gz ) ) {
+            $this->unlinkQuiet( $tmp );
+            if ( file_exists( $gz ) ) {
+                $this->unlinkQuiet( $gz );
+            }
+        }
     }
 
     private function unlinkQuiet( string $path ): bool

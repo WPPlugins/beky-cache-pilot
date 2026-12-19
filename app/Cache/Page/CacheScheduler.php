@@ -55,6 +55,7 @@ final class CacheScheduler
 
     public function runExpirationCleanup(): void
     {
+        \Beky\CachePilot\Cache\Stats\HitStats::cleanup();
         $this->cleaner->cleanup();
         if ( null !== $this->assetCleaner ) {
             $this->assetCleaner->cleanup();
@@ -96,10 +97,13 @@ final class CacheScheduler
         }
 
         $limit = (int) apply_filters( 'beky_cachepilot_cache_warm_scheduled_limit', 25 );
+        $cursorBefore = SitemapUrlSource::status()['cursor'];
         $result = $this->warmer->warmAll( max( 1, $limit ) );
+        $advanced = SitemapUrlSource::status()['cursor'] !== $cursorBefore;
 
-        // Another run held the lock: try again later rather than dropping the request.
-        if ( ! empty( $result['locked'] ) ) {
+        // Another run held the lock, or this run moved through the sitemap and more is
+        // left: run again soon. A run that made no sitemap progress never re-queues.
+        if ( ! empty( $result['locked'] ) || ( $advanced && SitemapUrlSource::hasRemaining() ) ) {
             self::queueFullWarm();
         }
     }

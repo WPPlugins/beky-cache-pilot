@@ -19,4 +19,11 @@ interface SettingsSanitizerInterface
      * @return array<string, mixed>
      */
     public function getStored(): array;
+
+    /**
+     * Every setting with its default value.
+     *
+     * @return array<string, mixed>
+     */
+    public function defaults(): array;
 }

@@ -121,9 +121,24 @@ class AssetCacheWriter
             return '';
         }
 
-        $relative = 'cache/beky-cachepilot/assets/' . $safeType . '/' . $safeHash . '.' . $safeExt;
+        $file = $safeType . '/' . $safeHash . '.' . $safeExt;
 
-        return content_url( $relative );
+        // The address of the folder the copy is actually written to (per site on a network,
+        // or under uploads when wp-content is not writable).
+        $root = wp_normalize_path( $this->cacheRoot );
+        $content = wp_normalize_path( WP_CONTENT_DIR );
+        if ( 0 === strpos( $root . '/', $content . '/' ) ) {
+            return content_url( ltrim( substr( $root, strlen( $content ) ), '/' ) . '/' . $file );
+        }
+        $uploads = wp_upload_dir();
+        if ( empty( $uploads['error'] ) && ! empty( $uploads['basedir'] ) ) {
+            $base = wp_normalize_path( untrailingslashit( $uploads['basedir'] ) );
+            if ( 0 === strpos( $root . '/', $base . '/' ) ) {
+                return untrailingslashit( $uploads['baseurl'] ) . substr( $root, strlen( $base ) ) . '/' . $file;
+            }
+        }
+
+        return content_url( 'cache/beky-cachepilot/assets/' . $file );
     }
 
     public function read( string $hash, string $type, string $extension ): ?string

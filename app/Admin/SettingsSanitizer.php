@@ -42,6 +42,19 @@ final class SettingsSanitizer implements SettingsSanitizerInterface
             'cloudflare_zone_id' => '',
             'asset_version_by_mtime' => true,
             'asset_change_watch' => true,
+            'early_serve_enabled' => true,
+            'page_cache_gzip' => true,
+            'cache_status_header' => true,
+            'purge_related_urls' => true,
+            'preload_sitemap_enabled' => true,
+            'preload_sitemap_url' => '',
+            'instant_navigation' => 'prefetch',
+            'db_cleanup_schedule' => 'off',
+            'db_cleanup_keep_revisions' => 5,
+            'cdn_enabled' => false,
+            'cdn_url' => '',
+            'cdn_include_dirs' => 'wp-content,wp-includes',
+            'cdn_exclude' => '',
             'assets_enabled' => false,
             'assets_css_minify' => true,
             'assets_js_defer' => true,
@@ -136,6 +149,25 @@ final class SettingsSanitizer implements SettingsSanitizerInterface
             'asset_change_watch' => isset( $settings['asset_change_watch'] )
                 ? (bool) $settings['asset_change_watch']
                 : $defaults['asset_change_watch'],
+            'early_serve_enabled' => $this->bool( $settings, 'early_serve_enabled', $defaults ),
+            'page_cache_gzip' => $this->bool( $settings, 'page_cache_gzip', $defaults ),
+            'cache_status_header' => $this->bool( $settings, 'cache_status_header', $defaults ),
+            'purge_related_urls' => $this->bool( $settings, 'purge_related_urls', $defaults ),
+            'preload_sitemap_enabled' => $this->bool( $settings, 'preload_sitemap_enabled', $defaults ),
+            'preload_sitemap_url' => isset( $settings['preload_sitemap_url'] ) ? esc_url_raw( trim( (string) $settings['preload_sitemap_url'] ) ) : $defaults['preload_sitemap_url'],
+            'instant_navigation' => isset( $settings['instant_navigation'] ) && in_array( $settings['instant_navigation'], self::INSTANT_NAVIGATION_MODES, true )
+                ? (string) $settings['instant_navigation']
+                : $defaults['instant_navigation'],
+            'db_cleanup_schedule' => isset( $settings['db_cleanup_schedule'] ) && in_array( $settings['db_cleanup_schedule'], [ 'off', 'weekly', 'monthly' ], true )
+                ? (string) $settings['db_cleanup_schedule']
+                : $defaults['db_cleanup_schedule'],
+            'db_cleanup_keep_revisions' => isset( $settings['db_cleanup_keep_revisions'] )
+                ? max( 0, min( 100, absint( $settings['db_cleanup_keep_revisions'] ) ) )
+                : $defaults['db_cleanup_keep_revisions'],
+            'cdn_enabled' => $this->bool( $settings, 'cdn_enabled', $defaults ),
+            'cdn_url' => isset( $settings['cdn_url'] ) ? $this->sanitizeCdnUrl( (string) $settings['cdn_url'] ) : $defaults['cdn_url'],
+            'cdn_include_dirs' => isset( $settings['cdn_include_dirs'] ) ? $this->sanitizeCsv( (string) $settings['cdn_include_dirs'] ) : $defaults['cdn_include_dirs'],
+            'cdn_exclude' => isset( $settings['cdn_exclude'] ) ? sanitize_textarea_field( (string) $settings['cdn_exclude'] ) : $defaults['cdn_exclude'],
             'assets_enabled' => isset( $settings['assets_enabled'] ) ? (bool) $settings['assets_enabled'] : $defaults['assets_enabled'],
             'assets_css_minify' => isset( $settings['assets_css_minify'] ) ? (bool) $settings['assets_css_minify'] : $defaults['assets_css_minify'],
             'assets_js_defer' => isset( $settings['assets_js_defer'] ) ? (bool) $settings['assets_js_defer'] : $defaults['assets_js_defer'],
@@ -178,6 +210,52 @@ final class SettingsSanitizer implements SettingsSanitizerInterface
                 ? (bool) $settings['lab_probe_enabled']
                 : $defaults['lab_probe_enabled'],
         ];
+    }
+
+    public const INSTANT_NAVIGATION_MODES = [ 'off', 'default', 'prefetch', 'prerender' ];
+
+    /**
+     * @param array<string, mixed> $settings
+     * @param array<string, mixed> $defaults
+     */
+    private function bool( array $settings, string $key, array $defaults ): bool
+    {
+        return isset( $settings[ $key ] ) ? (bool) $settings[ $key ] : (bool) $defaults[ $key ];
+    }
+
+    /**
+     * A CDN origin: https://cdn.example.com or //cdn.example.com/path, no query.
+     */
+    private function sanitizeCdnUrl( string $url ): string
+    {
+        $url = trim( $url );
+        if ( '' === $url ) {
+            return '';
+        }
+        if ( 0 === strpos( $url, '//' ) ) {
+            $url = 'https:' . $url;
+        } elseif ( ! preg_match( '#^https?://#i', $url ) ) {
+            $url = 'https://' . $url;
+        }
+        $parts = wp_parse_url( $url );
+        if ( ! is_array( $parts ) || empty( $parts['host'] ) ) {
+            return '';
+        }
+
+        $clean = strtolower( (string) $parts['scheme'] ) . '://' . strtolower( (string) $parts['host'] )
+            . ( isset( $parts['port'] ) ? ':' . (int) $parts['port'] : '' )
+            . ( isset( $parts['path'] ) ? untrailingslashit( (string) $parts['path'] ) : '' );
+
+        return esc_url_raw( $clean );
+    }
+
+    private function sanitizeCsv( string $value ): string
+    {
+        $items = array_filter( array_map( static function ( $item ) {
+            return trim( preg_replace( '#[^A-Za-z0-9_\-./]#', '', (string) $item ), '/' );
+        }, explode( ',', $value ) ) );
+
+        return implode( ',', array_unique( $items ) );
     }
 
     private function sanitizeAbsolutePath( string $path ): string

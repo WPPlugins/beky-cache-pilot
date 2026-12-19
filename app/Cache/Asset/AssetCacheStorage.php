@@ -23,7 +23,10 @@ final class AssetCacheStorage
     {
         unset( $pluginBasePath );
 
-        $contentRoot = wp_normalize_path( WP_CONTENT_DIR . '/cache/beky-cachepilot/assets' );
+        // Per site on a network, like the page cache: a purge on one site removes only the
+        // copies that site's cached pages point to.
+        $siteSuffix = is_multisite() ? '/site-' . (int) get_current_blog_id() : '';
+        $contentRoot = wp_normalize_path( WP_CONTENT_DIR . '/cache/beky-cachepilot/assets' . $siteSuffix );
 
         $uploadsRoot = '';
         $uploadDir   = wp_upload_dir();

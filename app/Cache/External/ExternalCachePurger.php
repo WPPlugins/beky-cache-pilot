@@ -154,7 +154,8 @@ final class ExternalCachePurger
 
     public function flushPendingUrls(): void
     {
-        if ( [] === $this->pendingUrls ) {
+        // Files replaced by an update in this request; the deferred full purge covers these.
+        if ( [] === $this->pendingUrls || \Beky\CachePilot\Core\SelfUpdate::isReplacing() ) {
             return;
         }
 
@@ -212,6 +213,15 @@ final class ExternalCachePurger
             },
             20
         );
+    }
+
+    /**
+     * Let the next full purge run even if one just happened (e.g. per site on a network).
+     */
+    public function resetDeduplication(): void
+    {
+        $this->lastFullPurgeAt = 0.0;
+        $this->lastResults = [];
     }
 
     public static function clearSchedules(): void

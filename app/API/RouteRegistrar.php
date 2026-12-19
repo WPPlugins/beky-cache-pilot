@@ -21,6 +21,13 @@ final class RouteRegistrar
 
     private IntelligenceController $intelligenceController;
 
+    private ?ToolsController $toolsController = null;
+
+    public function setToolsController( ToolsController $toolsController ): void
+    {
+        $this->toolsController = $toolsController;
+    }
+
     public function __construct(
         SettingsController $settingsController,
         PageCacheController $pageCacheController,
@@ -53,6 +60,9 @@ final class RouteRegistrar
         $this->registerImageOptimizationRoutes();
         $this->registerPerformanceAuditRoutes();
         $this->registerIntelligenceRoutes();
+        if ( null !== $this->toolsController ) {
+            $this->toolsController->registerRoutes();
+        }
     }
 
     public function registerSettingsRoutes(): void

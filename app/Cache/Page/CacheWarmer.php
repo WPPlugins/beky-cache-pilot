@@ -344,13 +344,15 @@ final class CacheWarmer
         }
 
         $remaining = max( 0, $limit - count( $urls ) );
+        // Leave room for the sitemap pass when it is on (at least one slot).
+        $postSlots = SitemapUrlSource::isEnabled() ? intdiv( $remaining, 2 ) : $remaining;
 
-        if ( $remaining > 0 ) {
+        if ( $postSlots > 0 ) {
             $posts = get_posts(
                 [
                     'post_type' => array_map( 'sanitize_key', $postTypes ),
                     'post_status' => 'publish',
-                    'posts_per_page' => $remaining,
+                    'posts_per_page' => $postSlots,
                     'orderby' => 'modified',
                     'order' => 'DESC',
                     'fields' => 'ids',
@@ -371,6 +373,14 @@ final class CacheWarmer
                         break;
                     }
                 }
+            }
+        }
+
+        // Then the next slice of the sitemap, so successive runs cover the whole site.
+        $remaining = $limit - count( $urls );
+        if ( $remaining > 0 ) {
+            foreach ( SitemapUrlSource::nextBatch( $remaining, $seen ) as $sitemapUrl ) {
+                $add( $sitemapUrl );
             }
         }
 

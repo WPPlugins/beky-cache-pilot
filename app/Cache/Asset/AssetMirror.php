@@ -378,7 +378,10 @@ final class AssetMirror
             $finfo = finfo_open( FILEINFO_MIME_TYPE );
             if ( false !== $finfo ) {
                 $detected = finfo_buffer( $finfo, $bytes );
-                finfo_close( $finfo );
+                if ( PHP_VERSION_ID < 80100 ) {
+                    // finfo objects free themselves from PHP 8.1; finfo_close() is deprecated in 8.5.
+                    finfo_close( $finfo );
+                }
                 if ( is_string( $detected ) && '' !== $detected ) {
                     return $detected;
                 }

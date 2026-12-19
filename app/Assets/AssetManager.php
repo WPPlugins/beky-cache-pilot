@@ -135,6 +135,7 @@ class AssetManager
 
         $this->outerBufferLevel = ob_get_level();
         ob_start();
+        \Beky\CachePilot\Helpers\OutputBuffers::markOwn( ob_get_level() );
         $this->outerStarted = true;
     }
 

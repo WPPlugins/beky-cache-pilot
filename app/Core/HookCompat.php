@@ -5,6 +5,64 @@ namespace Beky\CachePilot\Core;
 defined( 'ABSPATH' ) || exit;
 final class HookCompat
 {
+    /** @var array<int, true> spl_object_id of the alias closures registered here. */
+    private static array $aliasIds = [];
+
+    /**
+     * Whether code other than these legacy aliases is attached to a plugin hook
+     * (directly, or through its legacy renderpress_* name).
+     */
+    public static function hasRealCallbacks( string $hook, bool $ignorePluginOwn = false ): bool
+    {
+        global $wp_filter;
+
+        $legacy = LegacyBridge::hookPrefix() . substr( $hook, strlen( 'beky_cachepilot_' ) );
+        if ( 0 === strpos( $hook, 'beky_cachepilot_' ) && has_filter( $legacy ) ) {
+            return true;
+        }
+
+        if ( ! isset( $wp_filter[ $hook ] ) || ! is_object( $wp_filter[ $hook ] ) ) {
+            return false;
+        }
+
+        foreach ( (array) $wp_filter[ $hook ]->callbacks as $callbacks ) {
+            foreach ( (array) $callbacks as $callback ) {
+                $fn = $callback['function'] ?? null;
+                if ( $fn instanceof \Closure && isset( self::$aliasIds[ spl_object_id( $fn ) ] ) ) {
+                    continue;
+                }
+                if ( $ignorePluginOwn && self::isPluginCallback( $fn ) ) {
+                    continue;
+                }
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a callback belongs to this plugin (a Beky\\CachePilot class or a closure
+     * defined in one).
+     *
+     * @param mixed $fn
+     */
+    private static function isPluginCallback( $fn ): bool
+    {
+        $class = null;
+        if ( is_array( $fn ) && isset( $fn[0] ) ) {
+            $class = is_object( $fn[0] ) ? get_class( $fn[0] ) : (string) $fn[0];
+        } elseif ( is_string( $fn ) && false !== strpos( $fn, '::' ) ) {
+            $class = strstr( $fn, '::', true );
+        } elseif ( $fn instanceof \Closure ) {
+            $scope = ( new \ReflectionFunction( $fn ) )->getClosureScopeClass();
+            $class = null !== $scope ? $scope->getName() : null;
+        }
+
+        return is_string( $class ) && 0 === strpos( ltrim( $class, '\\' ), 'Beky\\CachePilot\\' );
+    }
+
     public static function register(): void
     {
         foreach ( self::hook_suffixes() as $suffix ) {
@@ -16,9 +74,7 @@ final class HookCompat
     {
         $legacy = LegacyBridge::hookPrefix() . substr( $current, strlen( 'beky_cachepilot_' ) );
 
-        add_filter(
-            $current,
-            /*
+        $filter = /*
              * $value defaults to null: WP-Cron fires scheduled hooks via
              * do_action_ref_array( $hook, [] ), which passes zero arguments.
              */
@@ -29,14 +85,11 @@ final class HookCompat
 
                 // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- Legacy renderpress_* hook alias.
                 return apply_filters( $legacy, $value, ...$args );
-            },
-            10,
-            99
-        );
+            };
+        self::$aliasIds[ spl_object_id( $filter ) ] = true;
+        add_filter( $current, $filter, 10, 99 );
 
-        add_action(
-            $current,
-            static function ( $value = null, ...$args ) use ( $legacy ) {
+        $action = static function ( $value = null, ...$args ) use ( $legacy ) {
                 /**
                  * This hook is also invoked during {@see apply_filters()} passes.
                  * Always return the incoming value so filter chains keep their result.
@@ -45,10 +98,9 @@ final class HookCompat
                 do_action( $legacy, $value, ...$args );
 
                 return $value;
-            },
-            10,
-            99
-        );
+            };
+        self::$aliasIds[ spl_object_id( $action ) ] = true;
+        add_action( $current, $action, 10, 99 );
     }
 
     /**

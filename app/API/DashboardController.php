@@ -27,6 +27,13 @@ final class DashboardController
 
     private ?ExternalCachePurger $externalPurger;
 
+    private ?ToolsController $tools = null;
+
+    public function setToolsController( ToolsController $tools ): void
+    {
+        $this->tools = $tools;
+    }
+
     public function __construct(
         RestAuthorizable $auth,
         SettingsSanitizerInterface $settingsSanitizer,
@@ -69,6 +76,7 @@ final class DashboardController
             ],
             'builders' => $this->builderRegistry->getSnapshot(),
             'externalCache' => null !== $this->externalPurger ? $this->externalPurger->getStatus() : null,
+            'tools' => null !== $this->tools ? $this->tools->dashboardExtras() : null,
             'preload' => [
                 'enabled' => (bool) ( $stored['preload_enabled'] ?? false ),
                 'message' => __( 'Preload rules are applied on the front end when enabled.', 'beky-cache-pilot' ),

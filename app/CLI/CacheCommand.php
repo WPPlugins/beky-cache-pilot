@@ -6,6 +6,13 @@ defined( 'ABSPATH' ) || exit;
 
 use Beky\CachePilot\Cache\Asset\AssetCacheStatsCollector;
 use Beky\CachePilot\Cache\Asset\AssetChangeWatcher;
+use Beky\CachePilot\Cache\EarlyServe\EarlyServeManager;
+use Beky\CachePilot\Cache\Page\CacheStorage;
+use Beky\CachePilot\Cache\Page\CacheWriter;
+use Beky\CachePilot\Cache\Stats\HitStats;
+use Beky\CachePilot\Tools\CronHealth;
+use Beky\CachePilot\Tools\DatabaseCleaner;
+use Beky\CachePilot\Tools\SettingsTransfer;
 use Beky\CachePilot\Cache\External\ExternalCachePurger;
 use Beky\CachePilot\Cache\Page\CacheManager;
 use Beky\CachePilot\Cache\Page\CacheStatsCollector;
@@ -40,13 +47,25 @@ final class CacheCommand
 
     private string $pluginPath;
 
+    private ?EarlyServeManager $earlyServe;
+
+    private ?DatabaseCleaner $databaseCleaner;
+
+    private ?SettingsTransfer $settingsTransfer;
+
     public function __construct(
         CacheManager $pageCache,
         ExternalCachePurger $externalPurger,
         CacheWarmer $warmer,
         AssetChangeWatcher $watcher,
-        string $pluginPath
+        string $pluginPath,
+        ?EarlyServeManager $earlyServe = null,
+        ?DatabaseCleaner $databaseCleaner = null,
+        ?SettingsTransfer $settingsTransfer = null
     ) {
+        $this->earlyServe = $earlyServe;
+        $this->databaseCleaner = $databaseCleaner;
+        $this->settingsTransfer = $settingsTransfer;
         $this->pageCache = $pageCache;
         $this->externalPurger = $externalPurger;
         $this->warmer = $warmer;
@@ -74,6 +93,9 @@ final class CacheCommand
      * [--local-only]
      * : Clear only Cache Pilot's own files; skip server and CDN caches.
      *
+     * [--network]
+     * : On a multisite network, clear every site (each site's page cache and server/CDN caches).
+     *
      * [--format=<format>]
      * : Output format for the server/CDN results.
      * ---
@@ -97,6 +119,12 @@ final class CacheCommand
      */
     public function purge( array $args, array $assoc ): void
     {
+        if ( (bool) \WP_CLI\Utils\get_flag_value( $assoc, 'network', false ) ) {
+            $this->purgeNetwork( (bool) \WP_CLI\Utils\get_flag_value( $assoc, 'local-only', false ) );
+
+            return;
+        }
+
         $everything = (bool) \WP_CLI\Utils\get_flag_value( $assoc, 'everything', false );
         $localOnly = (bool) \WP_CLI\Utils\get_flag_value( $assoc, 'local-only', false );
         $postIds = array_filter( array_map( 'absint', explode( ',', (string) ( $assoc['post'] ?? '' ) ) ) );
@@ -225,6 +253,13 @@ final class CacheCommand
             ],
         ];
 
+        $early = null !== $this->earlyServe ? $this->earlyServe->status() : [];
+        $rows[] = [ 'item' => 'Early serving', 'value' => ( $early['state'] ?? 'unknown' ) . ( ! empty( $early['message'] ) ? ' - ' . $early['message'] : '' ) ];
+        $stats = HitStats::summary( 7 );
+        $rows[] = [ 'item' => 'Hit rate (7 days)', 'value' => null === $stats['hit_rate'] ? 'no traffic recorded' : $stats['hit_rate'] . '% (' . $stats['hits'] . ' hits, ' . $stats['misses'] . ' misses)' ];
+        $cron = CronHealth::check();
+        $rows[] = [ 'item' => 'Scheduled tasks', 'value' => $cron['healthy'] ? 'running' : 'NOT RUNNING - ' . $cron['message'] ];
+
         if ( ! empty( $status['last_purge']['time'] ) ) {
             $rows[] = [
                 'item' => 'Last server/CDN purge',
@@ -315,6 +350,218 @@ final class CacheCommand
         }
 
         \WP_CLI::success( $result['message'] . ( '' !== $result['zone_id'] ? ' Zone ID ' . $result['zone_id'] . '.' : '' ) );
+    }
+
+    /**
+     * Clean up the database: old revisions, auto-drafts, trash, spam, expired transients.
+     *
+     * ## OPTIONS
+     *
+     * [--items=<items>]
+     * : Comma-separated: revisions, auto_drafts, trashed_posts, spam_comments, trashed_comments, expired_transients, orphan_postmeta, optimize_tables. Default: all but optimize_tables.
+     *
+     * [--dry-run]
+     * : Only show what would be removed.
+     *
+     * ## EXAMPLES
+     *
+     *     $ wp cache-pilot db --dry-run
+     *     $ wp cache-pilot db --items=revisions,expired_transients
+     *
+     * @param string[]             $args
+     * @param array<string, mixed> $assoc
+     */
+    public function db( array $args, array $assoc ): void
+    {
+        if ( null === $this->databaseCleaner ) {
+            \WP_CLI::error( 'Database cleanup is unavailable.' );
+        }
+
+        $items = isset( $assoc['items'] )
+            ? array_filter( array_map( 'trim', explode( ',', (string) $assoc['items'] ) ) )
+            : array_diff( DatabaseCleaner::ITEMS, [ 'optimize_tables' ] );
+        $unknown = array_diff( $items, DatabaseCleaner::ITEMS );
+        if ( [] !== $unknown ) {
+            \WP_CLI::error( 'Unknown item(s): ' . implode( ', ', $unknown ) );
+        }
+
+        $counts = $this->databaseCleaner->counts();
+        if ( (bool) \WP_CLI\Utils\get_flag_value( $assoc, 'dry-run', false ) ) {
+            $rows = [];
+            foreach ( $items as $item ) {
+                $rows[] = [ 'item' => $item, 'would_remove' => null === $counts[ $item ] ? 'n/a' : (string) $counts[ $item ] ];
+            }
+            \WP_CLI\Utils\format_items( 'table', $rows, [ 'item', 'would_remove' ] );
+
+            return;
+        }
+
+        $total = [];
+        // Batches of 500: repeat until nothing is left (or nothing more can be removed).
+        for ( $round = 0; $round < 200; $round++ ) {
+            $done = $this->databaseCleaner->clean( $items );
+            foreach ( $done as $item => $n ) {
+                $total[ $item ] = ( $total[ $item ] ?? 0 ) + $n;
+            }
+            $items = array_values( array_filter( $items, static function ( $item ) use ( $done ) {
+                return 'optimize_tables' !== $item && ! empty( $done[ $item ] ) && 'expired_transients' !== $item;
+            } ) );
+            if ( [] === $items ) {
+                break;
+            }
+        }
+
+        $rows = [];
+        foreach ( $total as $item => $n ) {
+            $rows[] = [ 'item' => $item, 'removed' => (string) $n ];
+        }
+        \WP_CLI\Utils\format_items( 'table', $rows, [ 'item', 'removed' ] );
+        \WP_CLI::success( 'Database cleaned.' );
+    }
+
+    /**
+     * Export or import Cache Pilot settings as JSON.
+     *
+     * ## OPTIONS
+     *
+     * <action>
+     * : export or import.
+     * ---
+     * options:
+     *   - export
+     *   - import
+     * ---
+     *
+     * [<file>]
+     * : File to write (export; default STDOUT) or read (import; default STDIN).
+     *
+     * [--include-site-specific]
+     * : On import, also take site-specific values (CDN address, sitemap, Nginx path, Cloudflare zone, asset rules).
+     *
+     * ## EXAMPLES
+     *
+     *     $ wp cache-pilot settings export cache-pilot.json
+     *     $ wp cache-pilot settings import cache-pilot.json
+     *
+     * @param string[]             $args
+     * @param array<string, mixed> $assoc
+     */
+    public function settings( array $args, array $assoc ): void
+    {
+        if ( null === $this->settingsTransfer ) {
+            \WP_CLI::error( 'Settings export/import is unavailable.' );
+        }
+
+        $action = $args[0] ?? 'export';
+        $file = $args[1] ?? '';
+
+        if ( 'export' === $action ) {
+            $json = (string) wp_json_encode( $this->settingsTransfer->export(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES );
+            if ( '' === $file ) {
+                \WP_CLI::line( $json );
+
+                return;
+            }
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+            if ( false === file_put_contents( $file, $json . "\n" ) ) {
+                \WP_CLI::error( 'Could not write ' . $file );
+            }
+            \WP_CLI::success( 'Settings exported to ' . $file );
+
+            return;
+        }
+
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+        $json = '' === $file ? (string) stream_get_contents( STDIN ) : (string) @file_get_contents( $file );
+        $result = $this->settingsTransfer->import( json_decode( $json, true ), (bool) \WP_CLI\Utils\get_flag_value( $assoc, 'include-site-specific', false ) );
+        if ( ! $result['ok'] ) {
+            \WP_CLI::error( $result['message'] );
+        }
+        if ( [] !== $result['changed'] ) {
+            \WP_CLI::log( 'Changed: ' . implode( ', ', $result['changed'] ) );
+        }
+        \WP_CLI::success( $result['message'] );
+    }
+
+    private function purgeNetwork( bool $localOnly ): void
+    {
+        if ( ! is_multisite() ) {
+            \WP_CLI::error( '--network needs a multisite install.' );
+        }
+
+        $rows = [];
+        foreach ( (array) get_sites( [ 'fields' => 'ids', 'number' => 0 ] ) as $siteId ) {
+            switch_to_blog( (int) $siteId );
+            $root = CacheStorage::resolveHtmlCacheLocation( '' )['root'];
+            $ok = ( new CacheWriter( $root ) )->purgeAll();
+            $external = 'skipped';
+            if ( ! $localOnly ) {
+                $this->externalPurger->setSynchronous( true );
+                $this->externalPurger->resetDeduplication();
+                $results = $this->externalPurger->purgeAll();
+                $external = [] === $results ? 'none' : implode( '; ', array_map( static function ( array $r ): string {
+                    return $r['label'] . ': ' . ( ! empty( $r['skipped'] ) ? 'skipped' : ( $r['ok'] ? 'ok' : 'FAILED ' . $r['message'] ) );
+                }, $results ) );
+            }
+            $rows[] = [ 'site' => home_url( '/' ), 'page_cache' => $ok ? 'cleared' : 'FAILED', 'server_cdn' => $external ];
+            restore_current_blog();
+        }
+
+        \WP_CLI\Utils\format_items( 'table', $rows, [ 'site', 'page_cache', 'server_cdn' ] );
+        \WP_CLI::success( sprintf( 'Purged %d site(s).', count( $rows ) ) );
+    }
+
+    /**
+     * Serve cached pages before WordPress loads (advanced-cache.php + WP_CACHE).
+     *
+     * ## OPTIONS
+     *
+     * <action>
+     * : status, enable, disable, or sync (re-write the drop-in and config).
+     * ---
+     * options:
+     *   - status
+     *   - enable
+     *   - disable
+     *   - sync
+     * ---
+     *
+     * ## EXAMPLES
+     *
+     *     $ wp cache-pilot early-serve status
+     *     $ wp cache-pilot early-serve enable
+     *
+     * @param string[]             $args
+     * @param array<string, mixed> $assoc
+     *
+     * @subcommand early-serve
+     */
+    public function early_serve( array $args, array $assoc ): void
+    {
+        if ( null === $this->earlyServe ) {
+            \WP_CLI::error( 'Early serving is unavailable.' );
+        }
+
+        $action = $args[0] ?? 'status';
+        if ( in_array( $action, [ 'enable', 'disable' ], true ) ) {
+            $settings = get_option( 'beky_cachepilot_settings', [] );
+            $settings = is_array( $settings ) ? $settings : [];
+            $settings['early_serve_enabled'] = 'enable' === $action;
+            update_option( 'beky_cachepilot_settings', $settings );
+        }
+
+        $status = 'status' === $action ? $this->earlyServe->status() : $this->earlyServe->syncNow();
+        if ( [] === $status ) {
+            $status = $this->earlyServe->syncNow();
+        }
+
+        $line = sprintf( '%s: %s', $status['state'] ?? 'unknown', $status['message'] ?? '' );
+        if ( 'active' === ( $status['state'] ?? '' ) || 'disabled' === ( $status['state'] ?? '' ) ) {
+            \WP_CLI::success( $line );
+
+            return;
+        }
+        \WP_CLI::warning( $line );
     }
 
     /**

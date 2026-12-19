@@ -9,6 +9,7 @@ use Beky\CachePilot\Cache\Page\Capture\PageCaptureState;
 use Beky\CachePilot\Cache\Page\Capture\PageCaptureStrategyInterface;
 use Beky\CachePilot\Cache\Page\Capture\PageCaptureStrategyResolver;
 use Beky\CachePilot\Contracts\PageBuilderCachePolicyInterface;
+use Beky\CachePilot\Cache\Stats\HitStats;
 use Beky\CachePilot\Helpers\DebugLog;
 use Beky\CachePilot\Helpers\Filesystem;
 
@@ -51,6 +52,8 @@ class CacheManager
 
     private bool $purging = false;
 
+    private bool $statusHeaderSent = false;
+
     private bool $purgingDeep = false;
 
     public function __construct(
@@ -64,6 +67,8 @@ class CacheManager
         $this->bypass = new CacheBypass( $this->config, $builderCachePolicy );
         $location = CacheStorage::resolveHtmlCacheLocation( $this->pluginBasePath );
         $this->writer = new CacheWriter( $location['root'] );
+        $settings = $this->config->getSettings();
+        $this->writer->setPrecompress( ! array_key_exists( 'page_cache_gzip', $settings ) || ! empty( $settings['page_cache_gzip'] ) );
         $this->pageCacheDebug = new PageCacheDebug();
         $this->captureStrategyResolver = new PageCaptureStrategyResolver();
         $this->captureState = new PageCaptureState();
@@ -155,6 +160,8 @@ class CacheManager
         }
 
         if ( $this->bypass->shouldBypass() ) {
+            $this->sendStatusHeader( 'BYPASS' );
+
             return;
         }
 
@@ -163,6 +170,8 @@ class CacheManager
         }
 
         if ( ! $this->shouldServeCachedPageToCurrentVisitor() ) {
+            $this->sendStatusHeader( 'BYPASS' );
+
             return;
         }
 
@@ -192,6 +201,8 @@ class CacheManager
             }
             header( 'Content-Type: text/html; charset=' . $charset );
         }
+        $this->sendStatusHeader( 'HIT' );
+        HitStats::record( 'hit' );
 
         $this->pageCacheDebug->setStorageLookupDiagnostics( $key, $path, 'yes', 'yes' );
         DebugLog::write( 'Cache HIT: key=' . $key . ' file=' . $path );
@@ -241,10 +252,19 @@ class CacheManager
 
     private function beginCaptureWithStrategy( PageCaptureStrategyInterface $strategy ): void
     {
+        $this->sendStatusHeader( 'MISS' );
+        HitStats::record( 'miss' );
         $this->activeCaptureStrategy = $strategy;
         $this->pageCacheDebug->setCaptureStrategy( $strategy->getId() );
         $strategy->startCapture( $this->captureState );
+        $this->captureStartedAt = microtime( true );
+        $this->foreignOuterBuffers = \Beky\CachePilot\Helpers\OutputBuffers::foreignBelow( $this->captureState->captureBufferFloor );
     }
+
+    private float $captureStartedAt = 0.0;
+
+    /** @var string[] Other code's output buffers wrapped around this capture. */
+    private array $foreignOuterBuffers = [];
 
     private function notePlannedCaptureStrategyForDebug(): void
     {
@@ -352,11 +372,32 @@ class CacheManager
         $key = $this->cacheKeyFromRequestUri( null );
         $isMobile = wp_is_mobile();
         $path = $this->writer->getFilePath( $key, $isMobile );
+        if ( $this->captureStartedAt > 0 && $this->writer->lastPurge() >= $this->captureStartedAt ) {
+            DebugLog::write( 'Cache save skipped: purged while this page rendered | key=' . $key );
+
+            return;
+        }
         $htmlForStorage = CachedHtmlPersonalization::prepareForStorage( $html );
         if ( null !== $this->assetCacheManager ) {
             $htmlForStorage = $this->assetCacheManager->processHtmlForStorage( $htmlForStorage );
         }
         $ok = $this->writer->write( $key, $htmlForStorage, $isMobile );
+        if ( $ok ) {
+            // Headers this response carries (from WordPress and plugins), stored so the
+            // early-serving drop-in sends the same ones.
+            $sent = function_exists( 'headers_list' ) ? headers_list() : [];
+            $setCookies = false;
+            foreach ( $sent as $line ) {
+                if ( 0 === stripos( ltrim( (string) $line ), 'set-cookie:' ) ) {
+                    $setCookies = true;
+                }
+            }
+            $link = $this->buildTtfbLinkPreloadHeader( $htmlForStorage );
+            if ( null !== $link ) {
+                $sent[] = 'Link: ' . $link;
+            }
+            $this->writer->writeHeaders( $key, $isMobile, $this->replayableHeaders( $sent ), $setCookies, $this->foreignOuterBuffers );
+        }
         $this->pageCacheDebug->setStorageWriteResult( is_string( $path ) ? $path : null, $ok );
 
         if ( $ok ) {
@@ -377,6 +418,13 @@ class CacheManager
 
     public function purgeAll(): bool
     {
+        // This request is replacing the plugin's files: purge on the next one, with the new code.
+        if ( \Beky\CachePilot\Core\SelfUpdate::isReplacing() ) {
+            \Beky\CachePilot\Core\SelfUpdate::deferPurge();
+
+            return true;
+        }
+
         // Builder cache clears (Elementor, Beaver Builder) fire hooks that purge again.
         if ( $this->purging ) {
             return true;
@@ -384,11 +432,14 @@ class CacheManager
         $this->purging = true;
 
         try {
+            $this->writer->markPurged();
             $htmlOk = $this->writer->purgeAll();
             $assetOk = true;
             if ( null !== $this->assetCacheManager ) {
                 $assetOk = $this->assetCacheManager->purgeAll();
             }
+            // Again once done: renders that began while files were being deleted are not stored.
+            $this->writer->markPurged();
 
             /**
              * Fires after the page and asset cache are purged; server and CDN caches
@@ -410,6 +461,12 @@ class CacheManager
      */
     public function purgeEverything(): bool
     {
+        if ( \Beky\CachePilot\Core\SelfUpdate::isReplacing() ) {
+            \Beky\CachePilot\Core\SelfUpdate::deferPurge();
+
+            return true;
+        }
+
         $this->purging = true;
         try {
             $this->clearBuilderGeneratedCss();
@@ -475,29 +532,37 @@ class CacheManager
         do_action( 'beky_cachepilot_purged_url', $url );
     }
 
-    public function purgePost( int $postId ): void
+    /**
+     * @param string[] $previousUrls Addresses the post had before this change (see CacheInvalidator).
+     */
+    public function purgePost( int $postId, array $previousUrls = [] ): void
+    {
+        foreach ( array_unique( array_merge( $previousUrls, $this->postUrls( $postId ) ) ) as $url ) {
+            $this->purgeUrl( $url );
+        }
+    }
+
+    /**
+     * Public addresses showing this post now: its page and, if enabled, its listings.
+     *
+     * @return string[]
+     */
+    public function postUrls( int $postId ): array
     {
         if ( $postId < 1 ) {
-            return;
+            return [];
         }
 
         // Orders, menu items, revisions etc. have no public page to purge.
         $postType = get_post_type( $postId );
         if ( false === $postType || ! is_post_type_viewable( $postType ) ) {
-            return;
+            return [];
         }
 
-        $permalink = get_permalink( $postId );
-        if ( $permalink ) {
-            $this->purgeUrl( $permalink );
-        }
+        $settings = $this->config->getSettings();
+        $related = ! array_key_exists( 'purge_related_urls', $settings ) || ! empty( $settings['purge_related_urls'] );
 
-        $frontId = (int) get_option( 'page_on_front' );
-        $postsPageId = (int) get_option( 'page_for_posts' );
-
-        if ( $postId === $frontId || $postId === $postsPageId ) {
-            $this->purgeUrl( home_url( '/' ) );
-        }
+        return RelatedUrls::forPost( $postId, $related );
     }
 
     public function purgeCurrentRequest(): void
@@ -534,6 +599,35 @@ class CacheManager
         }
 
         return $this->writer->isStorageReady();
+    }
+
+    /**
+     * @param string[] $lines
+     * @return array<int, array{0: string, 1: string}>
+     */
+    private function replayableHeaders( array $lines ): array
+    {
+        if ( ! class_exists( 'Beky_CachePilot_Early_Serve', false ) ) {
+            $runtime = \Beky\CachePilot\Cache\EarlyServe\EarlyServePaths::runtimeFile();
+            if ( ! is_readable( $runtime ) ) {
+                return [];
+            }
+            require_once $runtime;
+        }
+
+        return \Beky_CachePilot_Early_Serve::filter_headers( array_unique( $lines ) );
+    }
+
+    private function buildTtfbLinkPreloadHeader( string $html ): ?string
+    {
+        if ( ! class_exists( \Beky\CachePilot\Assets\AssetSettings::class ) ) {
+            return null;
+        }
+
+        $settings = new \Beky\CachePilot\Assets\AssetSettings();
+        $lcp = new \Beky\CachePilot\Assets\LcpOptimizer( $settings );
+
+        return ( new \Beky\CachePilot\Assets\TtfbOptimizer( $settings, $lcp ) )->buildLinkPreloadHeader( $html );
     }
 
     private function maybeSendTtfbLinkPreloadHeader( string $html ): void
@@ -599,6 +693,38 @@ class CacheManager
         return $this->keyMaterialCore( $normalized, $host ) . '|' . $segment;
     }
 
+    /**
+     * Always-on cache status header (X-Beky-Cache: HIT / MISS / BYPASS), unless turned off.
+     */
+    private function sendStatusHeader( string $status ): void
+    {
+        if ( $this->statusHeaderSent || headers_sent() ) {
+            return;
+        }
+        $settings = $this->config->getSettings();
+        if ( array_key_exists( 'cache_status_header', $settings ) && empty( $settings['cache_status_header'] ) ) {
+            return;
+        }
+        $this->statusHeaderSent = true;
+        header( 'X-Beky-Cache: ' . $status );
+    }
+
+    /**
+     * What the early-serving drop-in needs to rebuild this plugin's cache keys.
+     *
+     * @return array{host: string, root: string, lifetime: int, ignored_query_keys: string[], excluded_query_keys: string[]}
+     */
+    public function getKeyContext(): array
+    {
+        return [
+            'host' => $this->canonicalHostPort(),
+            'root' => $this->writer->getCacheRoot(),
+            'lifetime' => $this->config->getLifetime(),
+            'ignored_query_keys' => $this->getIgnoredQueryKeysForCacheKey(),
+            'excluded_query_keys' => array_values( array_map( 'strval', $this->config->getExcludedQueryParameters() ) ),
+        ];
+    }
+
     private function keyMaterialCoreFromUrl( string $url ): string
     {
         $parts = wp_parse_url( $url );
@@ -630,6 +756,7 @@ class CacheManager
             $key = $this->hashKeyMaterial( $core . '|' . $audience );
             $this->writer->delete( $key, null );
         }
+        $this->writer->markPurged();
     }
 
     private function canonicalHostPort(): string

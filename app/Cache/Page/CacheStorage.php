@@ -18,11 +18,15 @@ final class CacheStorage
     {
         unset( $pluginBasePath );
 
-        $contentRoot = wp_normalize_path( WP_CONTENT_DIR . '/cache/beky-cachepilot/html' );
+        // Each site of a network gets its own folder, so one site's purge leaves the others.
+        $siteSuffix = is_multisite() ? '/site-' . (int) get_current_blog_id() : '';
+
+        $contentRoot = wp_normalize_path( WP_CONTENT_DIR . '/cache/beky-cachepilot/html' . $siteSuffix );
 
         $uploadsRoot = '';
         $uploadDir   = wp_upload_dir();
         if ( empty( $uploadDir['error'] ) && ! empty( $uploadDir['basedir'] ) ) {
+            // Uploads are already per site on a network.
             $uploadsRoot = wp_normalize_path( trailingslashit( $uploadDir['basedir'] ) . 'beky-cachepilot/cache/html' );
         }
 

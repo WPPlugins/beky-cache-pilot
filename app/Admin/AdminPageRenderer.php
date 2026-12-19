@@ -47,6 +47,9 @@ final class AdminPageRenderer
     private function renderAppShell( string $pageSlug ): void
     {
         echo '<div class="wrap beky-cachepilot-wrap beky-cachepilot-wrap--dashboard" data-beky-cachepilot-page="' . esc_attr( $pageSlug ) . '">';
+        // Where WordPress puts admin notices (otherwise it moves them under the first
+        // heading, which is inside the dashboard's header card).
+        echo '<hr class="wp-header-end">';
 
         settings_errors();
         settings_errors( 'beky_cachepilot_settings' );

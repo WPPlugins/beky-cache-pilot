@@ -4,7 +4,7 @@ Tags: performance, optimization, cache, preload, compatibility
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.1
+Stable tag: 1.2.0
 License: GPLv2+
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -166,6 +166,27 @@ Elementor, Divi, Bricks, Beaver Builder, WP Bakery (Visual Composer), and SiteOr
 6. Compatibility — builder detection and active adapters.
 
 == Changelog ==
+
+= 1.2.0 =
+* New: Serve cached pages before WordPress loads. A small advanced-cache.php drop-in (with WP_CACHE added to wp-config.php) answers cached pages in a few milliseconds instead of loading WordPress, every plugin and the theme first. It stays off on hosts with their own page cache (WP Engine, Kinsta, Pantheon, Flywheel, WordPress.com), never replaces another plugin's drop-in, and is removed when turned off or when the plugin is deactivated.
+* New: Pre-compressed (gzip) copies of cached pages, sent several times smaller, plus Last-Modified / 304 Not Modified responses.
+* New: Saving a post also purges its category, tag and other term archives (and parent terms), author and date archives, the home and blog pages with their next listing pages, and feeds.
+* New: Preload from the XML sitemap (WordPress, Yoast, Rank Math or a custom address): cache warming walks the whole site in batches, and starts a new pass after each full purge.
+* New: Instant navigation with the Speculation Rules API: the next page is prefetched (or prerendered) while the visitor hovers its link. Cart, checkout, account and logout links are never loaded ahead.
+* New: Database cleanup (old revisions, auto-drafts, trash, spam, expired transients, leftover post data, optional table optimization), on demand, weekly or monthly, and with `wp cache-pilot db`.
+* New: CDN address rewrite for theme, plugin and WordPress files.
+* New: Settings export and import (dashboard and `wp cache-pilot settings export|import`); secrets are never exported.
+* New: Multisite support: separate page cache per site, network-wide activation, `wp cache-pilot purge --network`, network uninstall.
+* New: X-Beky-Cache response header (HIT, MISS, BYPASS), 7-day hit rate on the dashboard, and a warning (also in Site Health) when scheduled tasks are not running.
+* Note: on sites updating from an earlier version, early serving, link prefetching and sitemap preload start switched off, so the update does not change what visitors get. Switch them on under Cache → Speed. New installs have them on.
+* Early serving sends the same response headers as WordPress (security headers included). It leaves to WordPress any page that set a cookie, that another plugin's output filter rewrites (LiteSpeed Cache, http-to-https fixers, minifiers), or whose file is not exactly as written.
+* Fixed: Pages rendered for one visitor were cached and could be shown to everyone: an unlocked password-protected post, a WooCommerce or Easy Digital Downloads cart, or a commenter's saved name and email. These visitors now always get a fresh page, password-protected posts are never cached, and pages already cached this way are cleared when the plugin updates.
+* Fixed: Unpublishing, trashing, deleting or changing the address of a post left its old address cached.
+* Fixed: A cache file could be stored incomplete when the disk was full.
+* Fixed: A PHP fatal error could occur while the plugin itself was being updated, if a page builder cleared its CSS during the update.
+* Fixed: PHP 8.5 deprecation notice in the static asset cache.
+* Fixed: Activating with WP-CLI skipped the plugin's setup.
+* Developers: unit test suite (PHPUnit) run in CI on PHP 7.4 and 8.3.
 
 = 1.1.1 =
 * New: cPanel NGINX cache support. On cPanel servers that run NGINX in front of Apache (ea-nginx), Cache Pilot now finds the NGINX cache and clears it through cPanel's own API with every purge. No setup needed.

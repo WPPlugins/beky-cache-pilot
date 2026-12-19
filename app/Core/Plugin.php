@@ -22,6 +22,12 @@ use Beky\CachePilot\API\IntelligenceController;
 use Beky\CachePilot\API\ManageOptionsGate;
 use Beky\CachePilot\API\PageCacheController;
 use Beky\CachePilot\Assets\AssetManager;
+use Beky\CachePilot\Assets\InstantNavigation;
+use Beky\CachePilot\Assets\CdnRewriter;
+use Beky\CachePilot\API\ToolsController;
+use Beky\CachePilot\Tools\CronHealth;
+use Beky\CachePilot\Tools\DatabaseCleaner;
+use Beky\CachePilot\Tools\SettingsTransfer;
 use Beky\CachePilot\API\RouteRegistrar;
 use Beky\CachePilot\API\SettingsController;
 use Beky\CachePilot\Builders\BuilderRegistry;
@@ -30,6 +36,7 @@ use Beky\CachePilot\Cache\CacheManagerInterface;
 use Beky\CachePilot\Cache\Asset\AssetCacheExpirationCleaner;
 use Beky\CachePilot\Cache\Asset\AssetChangeWatcher;
 use Beky\CachePilot\Cache\Asset\AssetVersionBuster;
+use Beky\CachePilot\Cache\EarlyServe\EarlyServeManager;
 use Beky\CachePilot\Cache\External\ExternalCachePurger;
 use Beky\CachePilot\Cache\External\ExternalCacheSettings;
 use Beky\CachePilot\Cache\Asset\AssetCacheManager;
@@ -40,6 +47,7 @@ use Beky\CachePilot\Cache\Page\CacheManager as PageCacheManager;
 use Beky\CachePilot\Cache\Page\CacheScheduler;
 use Beky\CachePilot\Cache\Page\CacheStatsCollector;
 use Beky\CachePilot\Cache\Page\CacheWarmer;
+use Beky\CachePilot\Cache\Page\SitemapUrlSource;
 use Beky\CachePilot\Cache\TransientCacheManager;
 use Beky\CachePilot\Compatibility\CompatibilityManager;
 use Beky\CachePilot\Helpers\Logger;
@@ -80,9 +88,13 @@ class Plugin
 
     private ExternalCachePurger $externalCachePurger;
 
+    private EarlyServeManager $earlyServe;
+
     public function __construct( string $pluginFile )
     {
         $this->pluginFile = $pluginFile;
+        SelfUpdate::register( $pluginFile );
+        SettingsMigrator::maybeMigrate();
         $this->loader = new HookLoader();
         $logFile = StoragePaths::resolveLogFile();
         $this->logger = new Logger( $logFile );
@@ -157,10 +169,11 @@ class Plugin
 
         $this->intelligenceManager = new IntelligenceManager( $this->pluginFile );
 
+        $dashboardController = new DashboardController( $auth, $sanitizer, $cacheStats, $builderRegistry, $assetCacheStats, $this->externalCachePurger );
         $this->routeRegistrar = new RouteRegistrar(
             new SettingsController( $sanitizer, $auth ),
             new PageCacheController( $this->pageCacheManager, $auth, $this->pageCacheWarmer, $this->externalCachePurger ),
-            new DashboardController( $auth, $sanitizer, $cacheStats, $builderRegistry, $assetCacheStats, $this->externalCachePurger ),
+            $dashboardController,
             new AssetUnloadController( $auth ),
             new ImageOptimizationController( $auth ),
             new PerformanceAuditController( $auth ),
@@ -178,6 +191,27 @@ class Plugin
         $this->pageCacheManager->register();
         $this->pageCacheInvalidator->register();
         $this->externalCachePurger->register();
+        // A full purge starts a new sitemap preload pass.
+        add_action( 'beky_cachepilot_purged_all', [ SitemapUrlSource::class, 'reset' ], 5, 0 );
+        // A full purge an update of this plugin could not run with its old code.
+        add_action(
+            'init',
+            function (): void {
+                SelfUpdate::runDeferredPurge( [ $this->pageCacheInvalidator, 'purgeAllAndWarmAfterStyleChange' ] );
+            },
+            20
+        );
+        $this->earlyServe = new EarlyServeManager( $this->pageCacheManager );
+        $this->earlyServe->register();
+        ( new InstantNavigation() )->register();
+        ( new CdnRewriter( $this->pageCacheManager ) )->register();
+        ( new CronHealth() )->register();
+        $databaseCleaner = new DatabaseCleaner();
+        $databaseCleaner->register();
+        $settingsTransfer = new SettingsTransfer( $sanitizer );
+        $toolsController = new ToolsController( $auth, $databaseCleaner, $settingsTransfer, $this->earlyServe );
+        $this->routeRegistrar->setToolsController( $toolsController );
+        $dashboardController->setToolsController( $toolsController );
         $assetChangeWatcher = new AssetChangeWatcher( $externalCacheSettings, $this->pageCacheInvalidator );
         $assetChangeWatcher->register();
         ( new AdminBarMenu() )->register();
@@ -189,7 +223,10 @@ class Plugin
                     $this->externalCachePurger,
                     $this->pageCacheWarmer,
                     $assetChangeWatcher,
-                    $this->pluginPath()
+                    $this->pluginPath(),
+                    $this->earlyServe,
+                    $databaseCleaner,
+                    $settingsTransfer
                 )
             );
         }
@@ -212,6 +249,7 @@ class Plugin
         $this->loader->addAction( 'plugins_loaded', [ HookCompat::class, 'register' ], 5 );
         $this->loader->addAction( 'activate_' . plugin_basename( $this->pluginFile ), [ Activator::class, 'activate' ] );
         $this->loader->addAction( 'deactivate_' . plugin_basename( $this->pluginFile ), [ Deactivator::class, 'deactivate' ] );
+        $this->loader->addAction( 'wp_initialize_site', [ Activator::class, 'onNewSite' ], 200 );
         $this->loader->addAction( 'plugins_loaded', [ $this, 'onPluginsLoaded' ], 20 );
         $this->loader->addAction( 'init', [ $this, 'registerRestRoutes' ] );
         $this->loader->addAction( 'admin_init', [ $this->admin, 'registerSettings' ] );

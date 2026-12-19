@@ -18,6 +18,11 @@ class CacheInvalidator
 
     public function register(): void
     {
+        // Addresses a published post has before it is changed, trashed or deleted: once it is
+        // a draft, trashed or gone, WordPress no longer reports them, yet they are cached.
+        add_action( 'pre_post_update', [ $this, 'rememberPublishedUrls' ], 10, 1 );
+        add_action( 'wp_trash_post', [ $this, 'rememberPublishedUrls' ], 10, 1 );
+        add_action( 'before_delete_post', [ $this, 'rememberPublishedUrls' ], 10, 1 );
         add_action( 'save_post', [ $this, 'onSavePost' ], 10, 2 );
         add_action( 'deleted_post', [ $this, 'onDeletedPost' ], 10, 1 );
         add_action( 'transition_post_status', [ $this, 'onTransitionPostStatus' ], 10, 3 );
@@ -68,7 +73,34 @@ class CacheInvalidator
             return;
         }
 
-        $this->cacheManager->purgePost( (int) $postId );
+        $this->cacheManager->purgePost( (int) $postId, $this->takePreviousUrls( (int) $postId ) );
+    }
+
+    /** @var array<int, string[]> */
+    private array $previousUrls = [];
+
+    /**
+     * @param int|string $postId
+     */
+    public function rememberPublishedUrls( $postId ): void
+    {
+        $postId = (int) $postId;
+        if ( $postId < 1 || isset( $this->previousUrls[ $postId ] ) || 'publish' !== get_post_status( $postId ) ) {
+            return;
+        }
+
+        $this->previousUrls[ $postId ] = $this->cacheManager->postUrls( $postId );
+    }
+
+    /**
+     * @return string[]
+     */
+    private function takePreviousUrls( int $postId ): array
+    {
+        $urls = $this->previousUrls[ $postId ] ?? [];
+        unset( $this->previousUrls[ $postId ] );
+
+        return $urls;
     }
 
     /**
@@ -148,7 +180,7 @@ class CacheInvalidator
             ? (bool) $newValue['font_display_swap_enabled']
             : true;
 
-        if ( $oldEnabled === $newEnabled && ! $this->elementorBgVideoClsSettingsChanged( $oldValue, $newValue ) ) {
+        if ( $oldEnabled === $newEnabled && ! $this->elementorBgVideoClsSettingsChanged( $oldValue, $newValue ) && ! $this->keysChanged( $oldValue, $newValue, [ 'cdn_enabled', 'cdn_url', 'cdn_include_dirs', 'cdn_exclude' ] ) ) {
             return;
         }
 
@@ -178,9 +210,27 @@ class CacheInvalidator
         return false;
     }
 
+    /**
+     * Stored pages contain rewritten CDN addresses, so changing them needs a purge.
+     *
+     * @param array<string, mixed> $oldValue
+     * @param array<string, mixed> $newValue
+     * @param string[]             $keys
+     */
+    private function keysChanged( array $oldValue, array $newValue, array $keys ): bool
+    {
+        foreach ( $keys as $key ) {
+            if ( ( $oldValue[ $key ] ?? null ) !== ( $newValue[ $key ] ?? null ) ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function invalidatePost( int $postId ): void
     {
-        $this->cacheManager->purgePost( $postId );
+        $this->cacheManager->purgePost( $postId, $this->takePreviousUrls( $postId ) );
 
         if ( null === $this->warmer ) {
             return;

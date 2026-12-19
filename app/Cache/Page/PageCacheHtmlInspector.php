@@ -93,7 +93,7 @@ final class PageCacheHtmlInspector
 
         // Stored pages have their stylesheets rewritten to the static asset
         // cache; those mirrors were validated before the page was stored.
-        if ( false !== strpos( $lower, '/cache/beky-cachepilot/assets/css/' ) ) {
+        if ( preg_match( '#/beky-cachepilot/(?:cache/)?assets/(?:site-\d+/)?css/#', $lower ) ) {
             return true;
         }
 

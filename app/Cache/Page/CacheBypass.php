@@ -60,6 +60,24 @@ class CacheBypass
     public const REASON_BUILDER_DYNAMIC = 'builder_dynamic_content';
 
     public const REASON_UNKNOWN = 'unknown';
+    public const REASON_PERSONAL_COOKIE = 'personal_cookie';
+    public const REASON_PASSWORD_PROTECTED = 'password_protected';
+
+    /**
+     * Cookies that make WordPress render a page for one visitor: an unlocked password
+     * post, a commenter's saved name and email, a WooCommerce/EDD cart. Such pages are
+     * neither served from the cache nor stored in it (they would show one visitor's
+     * data to everyone). Keep in step with Beky_CachePilot_Early_Serve::BYPASS_COOKIE_PREFIXES
+     * (which also lists the logged-in cookie, handled here by is_user_logged_in()).
+     */
+    public const PERSONAL_COOKIE_PREFIXES = [
+        'wp-postpass_',
+        'comment_author_',
+        'woocommerce_items_in_cart',
+        'woocommerce_cart_hash',
+        'wp_woocommerce_session_',
+        'edd_items_in_cart',
+    ];
 
     private CacheConfig $config;
 
@@ -224,6 +242,22 @@ class CacheBypass
             return;
         }
 
+        if ( self::hasPersonalCookie( $_COOKIE ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- names compared only.
+            $this->setBypass( self::REASON_PERSONAL_COOKIE );
+
+            return;
+        }
+
+        // Password-protected posts: neither the password form nor the unlocked content.
+        if ( is_singular() ) {
+            $queried = get_queried_object();
+            if ( $queried instanceof \WP_Post && '' !== (string) $queried->post_password ) {
+                $this->setBypass( self::REASON_PASSWORD_PROTECTED );
+
+                return;
+            }
+        }
+
         if ( defined( 'DONOTCACHEPAGE' ) && constant( 'DONOTCACHEPAGE' ) ) {
             $postId = self::resolveCacheContextPostId();
             if ( (bool) apply_filters( 'beky_cachepilot_full_page_cache_honor_donotcachepage', true, $postId ) ) {
@@ -384,6 +418,26 @@ class CacheBypass
         }
 
         return (int) apply_filters( 'beky_cachepilot_resolve_cache_context_post_id', 0 );
+    }
+
+    /**
+     * @param array<string, mixed> $cookies
+     */
+    public static function hasPersonalCookie( array $cookies ): bool
+    {
+        $prefixes = array_merge(
+            self::PERSONAL_COOKIE_PREFIXES,
+            array_values( array_filter( array_map( 'strval', (array) apply_filters( 'beky_cachepilot_early_serve_bypass_cookies', [] ) ) ) )
+        );
+        foreach ( array_keys( $cookies ) as $name ) {
+            foreach ( $prefixes as $prefix ) {
+                if ( '' !== $prefix && 0 === strpos( (string) $name, $prefix ) ) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private function getRequestMethod(): string

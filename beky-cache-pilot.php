@@ -3,7 +3,7 @@
  * Plugin Name: Beky Cache Pilot
  * Plugin URI: https://beky.io/plugins-and-pricing/beky-cache-plugin
  * Description: Safe WordPress caching for builders and stores — compatibility-first page cache, optimization, and performance diagnostics for Elementor, Divi, Bricks, Beaver Builder, and WooCommerce.
- * Version: 1.1.1
+ * Version: 1.2.0
  * Requires at least: 6.3
  * Requires PHP: 7.4
  *
@@ -20,12 +20,16 @@ if ( defined( 'BEKY_CACHEPILOT_VERSION' ) ) {
 	return;
 }
 
-define( 'BEKY_CACHEPILOT_VERSION',  '1.1.1' );
+define( 'BEKY_CACHEPILOT_VERSION',  '1.2.0' );
 define( 'BEKY_CACHEPILOT_FILE',     __FILE__ );
 define( 'BEKY_CACHEPILOT_DIR',      plugin_dir_path( __FILE__ ) );
 define( 'BEKY_CACHEPILOT_URL',      plugin_dir_url( __FILE__ ) );
 define( 'BEKY_CACHEPILOT_BASENAME', plugin_basename( __FILE__ ) );
 define( 'BEKY_CACHEPILOT_SLUG',     'cache-pilot' );
+// Output-buffer depth when the plugin loaded (see Helpers\OutputBuffers).
+if ( ! defined( 'BEKY_CACHEPILOT_OB_PLUGIN_LEVEL' ) ) {
+	define( 'BEKY_CACHEPILOT_OB_PLUGIN_LEVEL', ob_get_level() );
+}
 
 $beky_platform_lib = BEKY_CACHEPILOT_DIR . 'includes/lib/platform/';
 if ( is_readable( $beky_platform_lib . 'register-platform.php' ) ) {
@@ -85,12 +89,10 @@ add_action(
 	10
 );
 
-if ( file_exists( __DIR__ . '/vendor/autoload.php' ) ) {
-	require_once __DIR__ . '/vendor/autoload.php';
-} else {
-	require_once __DIR__ . '/includes/class-beky-cachepilot-autoload.php';
-	Beky_CachePilot_Autoload::register( __DIR__ );
-}
+// The plugin's own autoloader always runs: a Composer vendor/ folder (installed for
+// the test suite) must never be the only way the plugin's classes load.
+require_once __DIR__ . '/includes/class-beky-cachepilot-autoload.php';
+Beky_CachePilot_Autoload::register( __DIR__ );
 
 /*
  * Bootstrap here (not inside plugins_loaded): the Plugin constructor registers

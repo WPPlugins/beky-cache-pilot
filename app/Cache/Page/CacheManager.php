@@ -49,6 +49,10 @@ class CacheManager
 
     private ?AssetCacheManager $assetCacheManager;
 
+    private bool $purging = false;
+
+    private bool $purgingDeep = false;
+
     public function __construct(
         string $pluginBasePath,
         ?CacheConfig $config = null,
@@ -373,13 +377,85 @@ class CacheManager
 
     public function purgeAll(): bool
     {
-        $htmlOk = $this->writer->purgeAll();
-        $assetOk = true;
-        if ( null !== $this->assetCacheManager ) {
-            $assetOk = $this->assetCacheManager->purgeAll();
+        // Builder cache clears (Elementor, Beaver Builder) fire hooks that purge again.
+        if ( $this->purging ) {
+            return true;
+        }
+        $this->purging = true;
+
+        try {
+            $htmlOk = $this->writer->purgeAll();
+            $assetOk = true;
+            if ( null !== $this->assetCacheManager ) {
+                $assetOk = $this->assetCacheManager->purgeAll();
+            }
+
+            /**
+             * Fires after the page and asset cache are purged; server and CDN caches
+             * (host, Nginx, Cloudflare) are purged on this hook.
+             *
+             * @param bool $deep Whether this is the manual "purge everything" action.
+             */
+            do_action( 'beky_cachepilot_purged_all', $this->purgingDeep );
+        } finally {
+            $this->purging = false;
         }
 
         return $htmlOk && $assetOk;
+    }
+
+    /**
+     * The manual "purge everything" action: regenerate page-builder CSS, flush the
+     * object cache, then purge CachePilot's cache and every server/CDN cache.
+     */
+    public function purgeEverything(): bool
+    {
+        $this->purging = true;
+        try {
+            $this->clearBuilderGeneratedCss();
+            if ( function_exists( 'wp_cache_flush' ) ) {
+                wp_cache_flush();
+            }
+        } finally {
+            $this->purging = false;
+        }
+
+        $this->purgingDeep = true;
+        try {
+            return $this->purgeAll();
+        } finally {
+            $this->purgingDeep = false;
+        }
+    }
+
+    /**
+     * Ask page builders to regenerate their compiled CSS files, so a stale build
+     * (e.g. after a Tailwind or theme change) is not copied back into the cache.
+     */
+    private function clearBuilderGeneratedCss(): void
+    {
+        try {
+            if ( class_exists( '\Elementor\Plugin' ) && isset( \Elementor\Plugin::$instance->files_manager )
+                && is_object( \Elementor\Plugin::$instance->files_manager )
+                && method_exists( \Elementor\Plugin::$instance->files_manager, 'clear_cache' ) ) {
+                \Elementor\Plugin::$instance->files_manager->clear_cache();
+            }
+        } catch ( \Throwable $e ) {
+            DebugLog::write( 'Elementor CSS clear failed: ' . $e->getMessage() );
+        }
+
+        try {
+            if ( class_exists( 'FLBuilderModel' ) && method_exists( 'FLBuilderModel', 'delete_asset_cache_for_all_posts' ) ) {
+                \FLBuilderModel::delete_asset_cache_for_all_posts();
+            }
+            if ( class_exists( 'FLCustomizer' ) && method_exists( 'FLCustomizer', 'refresh_css' ) ) {
+                \FLCustomizer::refresh_css();
+            }
+        } catch ( \Throwable $e ) {
+            DebugLog::write( 'Beaver Builder CSS clear failed: ' . $e->getMessage() );
+        }
+
+        do_action( 'beky_cachepilot_clear_builder_css' );
     }
 
     public function purgeUrl( string $url ): void
@@ -390,11 +466,24 @@ class CacheManager
         }
 
         $this->deleteKeysForCoreMaterial( $core );
+
+        /**
+         * Fires after one URL's cached page is purged (server/CDN caches follow).
+         *
+         * @param string $url
+         */
+        do_action( 'beky_cachepilot_purged_url', $url );
     }
 
     public function purgePost( int $postId ): void
     {
         if ( $postId < 1 ) {
+            return;
+        }
+
+        // Orders, menu items, revisions etc. have no public page to purge.
+        $postType = get_post_type( $postId );
+        if ( false === $postType || ! is_post_type_viewable( $postType ) ) {
             return;
         }
 
@@ -426,6 +515,12 @@ class CacheManager
         }
 
         $this->deleteKeysForCoreMaterial( $core );
+
+        // Server/CDN caches key on the real URL: the site's scheme and host, and the
+        // request URI as visitors sent it (not the normalized cache key).
+        $rawUri = '/' . ltrim( (string) strtok( wp_unslash( $requestUri ), '#' ), '/' );
+        $scheme = (string) wp_parse_url( home_url( '/' ), PHP_URL_SCHEME );
+        do_action( 'beky_cachepilot_purged_url', ( '' !== $scheme ? $scheme : 'https' ) . '://' . $host . $rawUri );
     }
 
     private function shouldCaptureResponse(): bool

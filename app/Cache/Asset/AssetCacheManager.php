@@ -129,11 +129,11 @@ final class AssetCacheManager
     }
 
     /**
-     * @param array{public_url: string, type: string, extension: string} $mirrored
+     * @param array{public_url: string, type: string, extension: string, hash?: string} $mirrored
      */
     private function processMirroredCss( string $originalUrl, array $mirrored ): void
     {
-        $hash = AssetUrlNormalizer::cacheKey( AssetUrlNormalizer::normalize( $originalUrl ) );
+        $hash = $mirrored['hash'] ?? AssetUrlNormalizer::cacheKey( AssetUrlNormalizer::normalize( $originalUrl ) );
         $css  = $this->writer->read( $hash, 'css', $mirrored['extension'] );
         if ( null === $css ) {
             return;

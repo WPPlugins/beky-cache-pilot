@@ -140,12 +140,12 @@ final class DashboardAssetsController
             return [
                 'dashboard' => $section( 'cache' ),
                 'cache' => $section( 'cache' ),
-                'optimization' => $section( 'cache' ),
-                'assetUnloading' => $section( 'cache' ),
-                'preload' => $section( 'cache' ),
-                'compatibility' => $section( 'cache' ),
-                'performanceAudit' => $section( 'cache' ),
-                'tools' => $section( 'cache' ),
+                'optimization' => $section( 'optimization' ),
+                'assetUnloading' => $section( 'asset-unloading' ),
+                'preload' => $section( 'preload' ),
+                'compatibility' => $section( 'compatibility' ),
+                'performanceAudit' => $section( 'performance-audit' ),
+                'tools' => $section( 'tools' ),
             ];
         }
 
@@ -164,7 +164,12 @@ final class DashboardAssetsController
     private function initialTabFromHook( string $hook ): string
     {
         if ( $this->isPlatformScreen( $hook ) ) {
-            return 'cache';
+            // Inside the Beky shell each tab is ?section=<tab>, so reloads and shared links keep the tab.
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only tab selection.
+            $section = isset( $_GET['section'] ) ? sanitize_key( wp_unslash( (string) $_GET['section'] ) ) : '';
+            $tabs = [ 'cache', 'optimization', 'asset-unloading', 'preload', 'compatibility', 'performance-audit', 'tools' ];
+
+            return in_array( $section, $tabs, true ) ? $section : 'cache';
         }
 
         $map = [

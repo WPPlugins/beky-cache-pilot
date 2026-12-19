@@ -81,7 +81,7 @@ final class RouteRegistrar
                     'scope' => [
                         'type' => 'string',
                         'default' => 'all',
-                        'enum' => [ 'all', 'current' ],
+                        'enum' => [ 'all', 'current', 'everything' ],
                     ],
                     'request_uri' => [
                         'type' => 'string',
@@ -108,6 +108,26 @@ final class RouteRegistrar
                         'required' => false,
                     ],
                 ],
+            ]
+        );
+
+        register_rest_route(
+            'beky-cachepilot/v1',
+            '/external-cache/status',
+            [
+                'methods' => 'GET',
+                'callback' => [ $this->pageCacheController, 'externalStatus' ],
+                'permission_callback' => [ $this->pageCacheController, 'checkPermissions' ],
+            ]
+        );
+
+        register_rest_route(
+            'beky-cachepilot/v1',
+            '/external-cache/cloudflare/test',
+            [
+                'methods' => 'POST',
+                'callback' => [ $this->pageCacheController, 'testCloudflare' ],
+                'permission_callback' => [ $this->pageCacheController, 'checkPermissions' ],
             ]
         );
 

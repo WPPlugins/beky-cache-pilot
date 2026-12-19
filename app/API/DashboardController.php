@@ -7,6 +7,7 @@ defined( 'ABSPATH' ) || exit;
 use Beky\CachePilot\Assets\Unloading\AssetUnloadBuiltinPresets;
 use Beky\CachePilot\Builders\BuilderRegistry;
 use Beky\CachePilot\Cache\Asset\AssetCacheStatsCollector;
+use Beky\CachePilot\Cache\External\ExternalCachePurger;
 use Beky\CachePilot\Cache\Page\CacheStatsCollector;
 use Beky\CachePilot\Contracts\RestAuthorizable;
 use Beky\CachePilot\Contracts\SettingsSanitizerInterface;
@@ -24,13 +25,17 @@ final class DashboardController
 
     private BuilderRegistry $builderRegistry;
 
+    private ?ExternalCachePurger $externalPurger;
+
     public function __construct(
         RestAuthorizable $auth,
         SettingsSanitizerInterface $settingsSanitizer,
         CacheStatsCollector $cacheStats,
         BuilderRegistry $builderRegistry,
-        ?AssetCacheStatsCollector $assetCacheStats = null
+        ?AssetCacheStatsCollector $assetCacheStats = null,
+        ?ExternalCachePurger $externalPurger = null
     ) {
+        $this->externalPurger = $externalPurger;
         $this->auth = $auth;
         $this->settingsSanitizer = $settingsSanitizer;
         $this->cacheStats = $cacheStats;
@@ -63,6 +68,7 @@ final class DashboardController
                 'storage_source' => '',
             ],
             'builders' => $this->builderRegistry->getSnapshot(),
+            'externalCache' => null !== $this->externalPurger ? $this->externalPurger->getStatus() : null,
             'preload' => [
                 'enabled' => (bool) ( $stored['preload_enabled'] ?? false ),
                 'message' => __( 'Preload rules are applied on the front end when enabled.', 'beky-cache-pilot' ),

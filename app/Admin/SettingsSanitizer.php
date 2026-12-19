@@ -4,6 +4,7 @@ namespace Beky\CachePilot\Admin;
 
 defined( 'ABSPATH' ) || exit;
 
+use Beky\CachePilot\Cache\External\ExternalCacheSettings;
 use Beky\CachePilot\Contracts\SettingsSanitizerInterface;
 
 /**
@@ -33,6 +34,14 @@ final class SettingsSanitizer implements SettingsSanitizerInterface
             'static_asset_cache_lifetime' => 31536000,
             'static_asset_cache_max_file_bytes' => 2097152,
             'static_asset_cache_exclude_hosts' => '',
+            'external_purge_host_enabled' => true,
+            'external_purge_opcache' => false,
+            'nginx_cache_mode' => 'off',
+            'nginx_cache_path' => '',
+            'cloudflare_enabled' => false,
+            'cloudflare_zone_id' => '',
+            'asset_version_by_mtime' => true,
+            'asset_change_watch' => true,
             'assets_enabled' => false,
             'assets_css_minify' => true,
             'assets_js_defer' => true,
@@ -103,6 +112,30 @@ final class SettingsSanitizer implements SettingsSanitizerInterface
             'static_asset_cache_exclude_hosts' => isset( $settings['static_asset_cache_exclude_hosts'] )
                 ? sanitize_text_field( (string) $settings['static_asset_cache_exclude_hosts'] )
                 : (string) $defaults['static_asset_cache_exclude_hosts'],
+            'external_purge_host_enabled' => isset( $settings['external_purge_host_enabled'] )
+                ? (bool) $settings['external_purge_host_enabled']
+                : $defaults['external_purge_host_enabled'],
+            'external_purge_opcache' => isset( $settings['external_purge_opcache'] )
+                ? (bool) $settings['external_purge_opcache']
+                : $defaults['external_purge_opcache'],
+            'nginx_cache_mode' => isset( $settings['nginx_cache_mode'] ) && in_array( $settings['nginx_cache_mode'], ExternalCacheSettings::NGINX_MODES, true )
+                ? (string) $settings['nginx_cache_mode']
+                : $defaults['nginx_cache_mode'],
+            'nginx_cache_path' => isset( $settings['nginx_cache_path'] )
+                ? $this->sanitizeAbsolutePath( (string) $settings['nginx_cache_path'] )
+                : $defaults['nginx_cache_path'],
+            'cloudflare_enabled' => isset( $settings['cloudflare_enabled'] )
+                ? (bool) $settings['cloudflare_enabled']
+                : $defaults['cloudflare_enabled'],
+            'cloudflare_zone_id' => isset( $settings['cloudflare_zone_id'] )
+                ? ExternalCacheSettings::sanitizeZoneId( (string) $settings['cloudflare_zone_id'] )
+                : $defaults['cloudflare_zone_id'],
+            'asset_version_by_mtime' => isset( $settings['asset_version_by_mtime'] )
+                ? (bool) $settings['asset_version_by_mtime']
+                : $defaults['asset_version_by_mtime'],
+            'asset_change_watch' => isset( $settings['asset_change_watch'] )
+                ? (bool) $settings['asset_change_watch']
+                : $defaults['asset_change_watch'],
             'assets_enabled' => isset( $settings['assets_enabled'] ) ? (bool) $settings['assets_enabled'] : $defaults['assets_enabled'],
             'assets_css_minify' => isset( $settings['assets_css_minify'] ) ? (bool) $settings['assets_css_minify'] : $defaults['assets_css_minify'],
             'assets_js_defer' => isset( $settings['assets_js_defer'] ) ? (bool) $settings['assets_js_defer'] : $defaults['assets_js_defer'],
@@ -145,6 +178,21 @@ final class SettingsSanitizer implements SettingsSanitizerInterface
                 ? (bool) $settings['lab_probe_enabled']
                 : $defaults['lab_probe_enabled'],
         ];
+    }
+
+    private function sanitizeAbsolutePath( string $path ): string
+    {
+        $path = trim( sanitize_text_field( $path ) );
+        if ( '' === $path || false !== strpos( $path, '..' ) || false !== strpos( $path, '://' ) ) {
+            return '';
+        }
+
+        // Absolute POSIX path, or a Windows drive path.
+        if ( '/' !== $path[0] && 1 !== preg_match( '#^[a-zA-Z]:[\\/]#', $path ) ) {
+            return '';
+        }
+
+        return untrailingslashit( wp_normalize_path( $path ) );
     }
 
     /**

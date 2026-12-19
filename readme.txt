@@ -4,7 +4,7 @@ Tags: performance, optimization, cache, preload, compatibility
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.7
+Stable tag: 1.1.0
 License: GPLv2+
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -166,6 +166,17 @@ Elementor, Divi, Bricks, Beaver Builder, WP Bakery (Visual Composer), and SiteOr
 6. Compatibility — builder detection and active adapters.
 
 == Changelog ==
+
+= 1.1.0 =
+* New: Server & CDN cache. Every purge now also clears the host's page cache (WP Engine, Kinsta, SiteGround, Cloudways Breeze, Pantheon, Nginx Helper), an Nginx FastCGI or Varnish proxy cache (by deleting cache files or sending purge requests), and Cloudflare (API token; the zone is found from the site's domain). Saving a post purges only that post's URLs.
+* New: "Purge everything" button: also regenerates Elementor and Beaver Builder CSS and flushes the object cache; can reset PHP OPcache.
+* Fixed: After a Tailwind build or theme deploy changed a CSS file without changing its version, the static asset cache kept serving the old file, so pages looked broken. Mirrored files now follow the file on disk.
+* New: Theme and plugin CSS/JS URLs carry the file's modification time in ?ver=, so browsers and CDNs load a rebuilt file right away.
+* New: Caches are purged when the active theme's CSS/JS changes on disk and after plugin, theme or core updates.
+* New: "Cache Pilot" admin bar menu: clear this page, clear all cache, or purge everything, with the result shown in the menu.
+* New: WP-CLI command: `wp cache-pilot purge [<url>...] [--post=<id>] [--everything] [--local-only]`, `wp cache-pilot warm`, `wp cache-pilot status`, `wp cache-pilot check-assets`, and `wp cache-pilot cloudflare test|set-token` (token read from STDIN).
+* Fixed: Inside the Beky menu, reloading the dashboard, using Back, or opening a shared link always showed the Cache tab. Each tab now has its own address.
+* Fixed: Deactivating the plugin with WP-CLI left its scheduled tasks and .htaccess rules behind.
 
 = 1.0.7 =
 * Fixed: Other plugins' admin pages whose address starts with "orthoplex-" (for example Tools → Orthoplex Agent) were redirected to a Beky page that does not exist and showed "Sorry, you are not allowed to access this page." Old Orthoplex bookmarks are now redirected only when a matching Beky page exists, and registered pages are never redirected.

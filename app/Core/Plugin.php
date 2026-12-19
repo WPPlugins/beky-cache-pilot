@@ -5,6 +5,7 @@ namespace Beky\CachePilot\Core;
 defined( 'ABSPATH' ) || exit;
 
 use Beky\CachePilot\Admin\Admin;
+use Beky\CachePilot\Admin\AdminBarMenu;
 use Beky\CachePilot\Admin\AdminClearCacheHandler;
 use Beky\CachePilot\Admin\AdminMenu;
 use Beky\CachePilot\Admin\AdminNotices;
@@ -24,8 +25,13 @@ use Beky\CachePilot\Assets\AssetManager;
 use Beky\CachePilot\API\RouteRegistrar;
 use Beky\CachePilot\API\SettingsController;
 use Beky\CachePilot\Builders\BuilderRegistry;
+use Beky\CachePilot\CLI\CacheCommand;
 use Beky\CachePilot\Cache\CacheManagerInterface;
 use Beky\CachePilot\Cache\Asset\AssetCacheExpirationCleaner;
+use Beky\CachePilot\Cache\Asset\AssetChangeWatcher;
+use Beky\CachePilot\Cache\Asset\AssetVersionBuster;
+use Beky\CachePilot\Cache\External\ExternalCachePurger;
+use Beky\CachePilot\Cache\External\ExternalCacheSettings;
 use Beky\CachePilot\Cache\Asset\AssetCacheManager;
 use Beky\CachePilot\Cache\Asset\AssetCacheStatsCollector;
 use Beky\CachePilot\Cache\Page\CacheExpirationCleaner;
@@ -72,6 +78,8 @@ class Plugin
 
     private IntelligenceManager $intelligenceManager;
 
+    private ExternalCachePurger $externalCachePurger;
+
     public function __construct( string $pluginFile )
     {
         $this->pluginFile = $pluginFile;
@@ -97,6 +105,8 @@ class Plugin
             $builderCachePolicy,
             $this->assetCacheManager
         );
+        $externalCacheSettings = new ExternalCacheSettings();
+        $this->externalCachePurger = new ExternalCachePurger( $externalCacheSettings );
         $this->pageCacheWarmer = new CacheWarmer( $this->pageCacheManager->getConfig() );
         $this->pageCacheInvalidator = new CacheInvalidator( $this->pageCacheManager, $this->pageCacheWarmer );
         $this->pageCacheScheduler = new CacheScheduler(
@@ -122,7 +132,7 @@ class Plugin
         );
         $adminMenu = new AdminMenu( $adminPageRenderer, $this->pluginFile );
         $dashboardAssets = new DashboardAssetsController( $this->pluginFile );
-        $clearCacheHandler = new AdminClearCacheHandler( $this->pageCacheManager );
+        $clearCacheHandler = new AdminClearCacheHandler( $this->pageCacheManager, 'manage_options', $this->externalCachePurger );
         $adminNotices = new AdminNotices(
             $sanitizer,
             $this->pageCacheManager,
@@ -149,8 +159,8 @@ class Plugin
 
         $this->routeRegistrar = new RouteRegistrar(
             new SettingsController( $sanitizer, $auth ),
-            new PageCacheController( $this->pageCacheManager, $auth, $this->pageCacheWarmer ),
-            new DashboardController( $auth, $sanitizer, $cacheStats, $builderRegistry, $assetCacheStats ),
+            new PageCacheController( $this->pageCacheManager, $auth, $this->pageCacheWarmer, $this->externalCachePurger ),
+            new DashboardController( $auth, $sanitizer, $cacheStats, $builderRegistry, $assetCacheStats, $this->externalCachePurger ),
             new AssetUnloadController( $auth ),
             new ImageOptimizationController( $auth ),
             new PerformanceAuditController( $auth ),
@@ -167,6 +177,23 @@ class Plugin
 
         $this->pageCacheManager->register();
         $this->pageCacheInvalidator->register();
+        $this->externalCachePurger->register();
+        $assetChangeWatcher = new AssetChangeWatcher( $externalCacheSettings, $this->pageCacheInvalidator );
+        $assetChangeWatcher->register();
+        ( new AdminBarMenu() )->register();
+        if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( '\\WP_CLI' ) ) {
+            \WP_CLI::add_command(
+                'cache-pilot',
+                new CacheCommand(
+                    $this->pageCacheManager,
+                    $this->externalCachePurger,
+                    $this->pageCacheWarmer,
+                    $assetChangeWatcher,
+                    $this->pluginPath()
+                )
+            );
+        }
+        ( new AssetVersionBuster( $externalCacheSettings ) )->register();
         $this->pageCacheScheduler->register();
         $this->assetCacheManager->register();
         $this->assetManager = new AssetManager( $this->pageCacheManager );

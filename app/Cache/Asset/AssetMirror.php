@@ -16,7 +16,7 @@ final class AssetMirror
     private AssetCacheWriter $writer;
 
     /**
-     * @var array<string, array{public_url: string, type: string, extension: string}>
+     * @var array<string, array{public_url: string, type: string, extension: string, hash: string}>
      */
     private array $resolved = [];
 
@@ -27,7 +27,7 @@ final class AssetMirror
     }
 
     /**
-     * @return array{public_url: string, type: string, extension: string}|null
+     * @return array{public_url: string, type: string, extension: string, hash: string}|null
      */
     public function mirror( string $url ): ?array
     {
@@ -44,7 +44,7 @@ final class AssetMirror
             return null;
         }
 
-        $hash = AssetUrlNormalizer::cacheKey( $normalized );
+        $hash = AssetUrlNormalizer::cacheKey( $normalized . $this->localFingerprint( $normalized ) );
         $type = $this->detectType( $normalized );
         $ext  = $this->detectExtension( $normalized, $type );
 
@@ -53,6 +53,7 @@ final class AssetMirror
                 'public_url' => $this->writer->getPublicUrl( $hash, $type, $ext ),
                 'type'       => $type,
                 'extension'  => $ext,
+                'hash'       => $hash,
             ];
             $this->resolved[ $normalized ] = $result;
 
@@ -98,6 +99,7 @@ final class AssetMirror
             'public_url' => $this->writer->getPublicUrl( $hash, $type, $ext ),
             'type'       => $type,
             'extension'  => $ext,
+            'hash'       => $hash,
         ];
         $this->resolved[ $normalized ] = $result;
 
@@ -217,6 +219,28 @@ final class AssetMirror
         $body = wp_remote_retrieve_body( $response );
 
         return is_string( $body ) && '' !== $body ? $body : null;
+    }
+
+    /**
+     * Same-origin files are keyed by their size and modification time as well as the URL,
+     * so a rebuilt file (a Tailwind build, a theme deploy) whose ?ver= did not change gets
+     * a fresh mirrored copy instead of the stale one.
+     */
+    private function localFingerprint( string $normalizedUrl ): string
+    {
+        if ( ! AssetUrlNormalizer::isSameOrigin( $normalizedUrl ) ) {
+            return '';
+        }
+
+        $path = $this->urlToLocalPath( $normalizedUrl );
+        if ( null === $path || ! is_file( $path ) ) {
+            return '';
+        }
+
+        $mtime = @filemtime( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+        $size = @filesize( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+
+        return false === $mtime ? '' : '|' . $mtime . '|' . (int) $size;
     }
 
     private function readLocalFile( string $url ): ?string

@@ -4,7 +4,9 @@ namespace Beky\CachePilot\Core;
 
 defined( 'ABSPATH' ) || exit;
 
+use Beky\CachePilot\Cache\Asset\AssetChangeWatcher;
 use Beky\CachePilot\Cache\CacheUninstallCleaner;
+use Beky\CachePilot\Cache\External\ExternalCachePurger;
 use Beky\CachePilot\Cache\TransientCacheManager;
 use Beky\CachePilot\Intelligence\AppliedFixStore;
 use Beky\CachePilot\Intelligence\Modules\MeasuredLcpTargetModule;
@@ -22,6 +24,10 @@ class Uninstaller
         ( new TransientCacheManager() )->clear();
         Schema::dropTables();
         AppliedFixStore::deleteOption();
+        ExternalCachePurger::deleteOptions();
+        AssetChangeWatcher::deleteOptions();
+        AssetChangeWatcher::clearSchedule();
+        ExternalCachePurger::clearSchedules();
         MeasuredLcpTargetModule::deleteOption();
         self::cleanupOptions();
     }

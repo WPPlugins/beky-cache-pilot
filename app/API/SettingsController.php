@@ -4,6 +4,7 @@ namespace Beky\CachePilot\API;
 
 defined( 'ABSPATH' ) || exit;
 
+use Beky\CachePilot\Cache\External\ExternalCacheSettings;
 use Beky\CachePilot\Contracts\RestAuthorizable;
 use Beky\CachePilot\Contracts\SettingsSanitizerInterface;
 
@@ -28,6 +29,12 @@ final class SettingsController
             $data = $request->get_json_params();
             if ( ! is_array( $data ) ) {
                 $data = [];
+            }
+            // The Cloudflare token is stored apart from the settings and never returned.
+            if ( array_key_exists( 'cloudflare_api_token', $data ) ) {
+                $token = is_string( $data['cloudflare_api_token'] ) ? $data['cloudflare_api_token'] : '';
+                ( new ExternalCacheSettings() )->saveCloudflareToken( $token );
+                unset( $data['cloudflare_api_token'] );
             }
             $merged = array_merge( $existing, $data );
             update_option( 'beky_cachepilot_settings', $this->sanitizer->sanitize( $merged ) );

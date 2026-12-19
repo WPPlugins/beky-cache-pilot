@@ -21,6 +21,30 @@ class Media {
 
 	public function __construct( Logger $logger ) {
 		$this->logger = $logger;
+		add_action( 'delete_attachment', [ $this, 'delete_clean_copy' ] );
+	}
+
+	/**
+	 * Where the un-stamped copy of a logo-stamped image lives: beside it, named
+	 * after it. Image editing starts from this copy so the logo is never redrawn
+	 * or stamped twice. A file renamed by WordPress's own editor simply has none.
+	 */
+	public static function clean_copy_path( string $file_path ): string {
+		$info = pathinfo( $file_path );
+		$ext  = isset( $info['extension'] ) ? '.' . $info['extension'] : '';
+		return $info['dirname'] . '/' . $info['filename'] . '-oaclean' . $ext;
+	}
+
+	/** WordPress only deletes the files it knows about, so remove the clean copy with its image. */
+	public function delete_clean_copy( int $attachment_id ): void {
+		$file_path = get_attached_file( $attachment_id );
+		if ( ! is_string( $file_path ) || '' === $file_path ) {
+			return;
+		}
+		$clean = self::clean_copy_path( $file_path );
+		if ( file_exists( $clean ) ) {
+			wp_delete_file( $clean );
+		}
 	}
 
 	/**
@@ -123,7 +147,13 @@ class Media {
 			return false;
 		}
 
+		$clean = self::clean_copy_path( $file_path );
+		$kept  = copy( $file_path, $clean );
+
 		$stamped = $this->stamp_logo_with_gd( $file_path, $logo_bytes, $mime );
+		if ( ! $stamped && $kept ) {
+			wp_delete_file( $clean ); // Nothing was stamped, so the image itself is already clean.
+		}
 		if ( $stamped ) {
 			$this->logger->info( 'brand logo stamped onto AI image', [ 'path' => $file_path ] );
 		} else {
